@@ -7,6 +7,7 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 import time
 
 import requests
@@ -36,6 +37,10 @@ def wait_until_up(timeout: int = 30) -> None:
 
 
 def main() -> None:
+    # LLM output can contain characters the legacy Windows console cannot print.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
     wait_until_up()
 
     health = requests.get(f"{BASE}/health", timeout=5).json()
