@@ -20,7 +20,11 @@ BOTTOM = {"label": "Blue Jeans", "category": "bottom", "color": "blue", "formali
 @pytest.fixture
 def client(tmp_path):
     storage = SQLiteStorage(tmp_path / "api.db")
-    return TestClient(create_app(storage=storage, llm=None, api_key=API_KEY))
+    return TestClient(
+        create_app(
+            storage=storage, llm=None, api_key=API_KEY, uploads_dir=tmp_path / "uploads"
+        )
+    )
 
 
 def test_health_is_public(client):

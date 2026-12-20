@@ -11,8 +11,8 @@ real product, one phase at a time.
 | 0 | Refactor the notebook into a clean Python package | done |
 | 1 | Real agent brain: multi-provider LLM client, prompts, Open-Meteo weather | done |
 | 2 | FastAPI backend + persistent storage (SQLite default, Supabase option) | done |
-| 3 | Wardrobe intelligence (vision tagging of clothing photos) | next |
-| 4 | Next.js UI (editorial, mobile-first PWA) | |
+| 3 | Wardrobe intelligence (vision tagging of clothing photos) | done - live check pending Gemini quota |
+| 4 | Next.js UI (editorial, mobile-first PWA) | next |
 | 5 | Feedback loop + evaluation harness | |
 
 ## Repository structure
@@ -27,6 +27,7 @@ styla/
 │   └── schema.sql              # Postgres tables for the Supabase backend
 ├── scripts/
 │   ├── check_providers.py      # one tiny call per configured LLM provider
+│   ├── check_vision.py         # tag a photo from the command line
 │   └── smoke_api.py            # end-to-end check against a running API
 ├── styla/
 │   ├── config.py               # tiny .env loader (no python-dotenv needed)
@@ -36,6 +37,7 @@ styla/
 │   ├── demo_data.py            # seed wardrobe used by demo + tests
 │   ├── evaluation.py           # recommendation pass/fail checks
 │   ├── prompt_library.py       # loads prompts from styla/prompts/*.md
+│   ├── uploads.py              # local image storage for wardrobe photos
 │   ├── orchestrator.py         # StylaOrchestrator - coordinates the agent team
 │   ├── api/
 │   │   ├── app.py              # FastAPI app factory + routes
@@ -56,7 +58,7 @@ styla/
 │   │   └── evaluator.py        # LLM-as-judge ranking + rationale
 │   ├── ranking/
 │   │   └── heuristics.py       # deterministic scorer kept as fallback ranker
-│   ├── prompts/                # agent prompts (trend, color_body, accessories, evaluator)
+│   ├── prompts/                # agent prompts (trend, color_body, accessories, evaluator, wardrobe_scan)
 │   └── tools/
 │       ├── llm.py              # multi-provider LLM client with automatic fallback
 │       └── weather.py          # Open-Meteo current weather (free, no key)
@@ -65,6 +67,7 @@ styla/
     ├── test_llm.py
     ├── test_storage.py
     ├── test_api.py
+    ├── test_wardrobe_vision.py
     └── test_supabase_integration.py
 ```
 
@@ -131,6 +134,7 @@ Every endpoint except `/health` requires the `X-API-Key` header (the
 | GET | `/health` | Status, storage backend, LLM providers |
 | GET | `/users/{user_id}/wardrobe` | List wardrobe items |
 | POST | `/users/{user_id}/wardrobe` | Add an item (201) |
+| POST | `/users/{user_id}/wardrobe/scan` | Upload a photo, get auto-tag draft + stored image |
 | DELETE | `/users/{user_id}/wardrobe/{item_id}` | Remove an item (204 / 404) |
 | PUT | `/users/{user_id}/profile` | Update style preferences |
 | POST | `/stylize` | Run the agent team, save the outfit, return `outfit_id` |
@@ -146,6 +150,22 @@ Interactive docs: `http://127.0.0.1:8000/docs`.
 - **Supabase** - set `SUPABASE_URL` and `SUPABASE_KEY` (service role key) and
   run `supabase/schema.sql` in the Supabase SQL editor once. The API then uses
   PostgREST automatically.
+
+### Wardrobe photo scanning
+
+`POST /users/{user_id}/wardrobe/scan` accepts a multipart image upload, stores
+it under `UPLOADS_DIR` (default `uploads/`, served at `/media/<filename>`) and
+returns a validated draft:
+
+```json
+{"label": "White Linen Shirt", "category": "top", "color": "white",
+ "season_tags": ["summer"], "formality": 2, "confidence": 0.91,
+ "image_path": "3f2a....png"}
+```
+
+Confirm or edit it with `POST /users/{user_id}/wardrobe` (pass `image_path`).
+Vision needs an image-capable model - Gemini Flash works out of the box; Groq's
+current model is text-only. CLI check: `python scripts/check_vision.py photo.jpg`.
 
 ## Author
 

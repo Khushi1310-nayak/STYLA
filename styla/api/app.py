@@ -5,12 +5,25 @@ from __future__ import annotations
 import logging
 import secrets
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Security
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Security,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import APIKeyHeader
+from fastapi.staticfiles import StaticFiles
 
+from styla.agents.wardrobe_vision import WardrobeVisionAgent
 from styla.api.schemas import (
     FeedbackIn,
     ProfileOut,
@@ -18,6 +31,7 @@ from styla.api.schemas import (
     StylizeRequest,
     WardrobeItemIn,
     WardrobeItemOut,
+    WardrobeScanOut,
 )
 from styla.config import get_env, load_env
 from styla.memory import SessionMemory
@@ -25,10 +39,13 @@ from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
 from styla.storage import Storage, build_storage
 from styla.tools.llm import LLMClient
+from styla.uploads import save_upload
 
 logger = logging.getLogger("STYLA.api")
 
 DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
@@ -38,6 +55,7 @@ def create_app(
     llm: LLMClient | None = None,
     api_key: str | None = None,
     cors_origins: list[str] | None = None,
+    uploads_dir: str | Path | None = None,
 ) -> FastAPI:
     """Build the app. Dependencies are injectable for tests."""
     expected_key = api_key or get_env("STYLA_API_KEY")
@@ -59,6 +77,11 @@ def create_app(
     )
     app.state.storage = storage or build_storage()
     app.state.llm = llm
+
+    uploads_path = Path(uploads_dir or get_env("UPLOADS_DIR", "uploads"))
+    uploads_path.mkdir(parents=True, exist_ok=True)
+    app.state.uploads_dir = uploads_path
+    app.mount("/media", StaticFiles(directory=uploads_path), name="media")
 
     app.add_middleware(
         CORSMiddleware,
@@ -118,6 +141,41 @@ def create_app(
     def delete_wardrobe_item(user_id: str, item_id: str, request: Request) -> None:
         if not request.app.state.storage.delete_wardrobe_item(user_id, item_id):
             raise HTTPException(status_code=404, detail="Wardrobe item not found")
+
+    @protected.post("/users/{user_id}/wardrobe/scan", response_model=WardrobeScanOut)
+    async def scan_wardrobe_item(
+        user_id: str, request: Request, file: UploadFile = File(...)
+    ) -> dict[str, Any]:
+        """Tag a clothing photo with the vision model.
+
+        Returns a draft (plus the stored image name) - the user confirms it
+        with POST /users/{user_id}/wardrobe.
+        """
+        if not file.content_type or not file.content_type.startswith("image/"):
+            raise HTTPException(
+                status_code=415, detail="Upload an image file (jpeg/png/webp/gif)"
+            )
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="Empty file")
+        if len(data) > MAX_IMAGE_BYTES:
+            raise HTTPException(status_code=413, detail="Image too large (max 10 MB)")
+
+        profile = request.app.state.storage.get_or_create_user(user_id)
+        filename = save_upload(data, file.content_type, request.app.state.uploads_dir)
+        memory = SessionMemory()
+        memory.register_profile(profile)
+        agent = WardrobeVisionAgent(
+            "WardrobeVisionAgent", memory, llm=request.app.state.llm
+        )
+        try:
+            draft = agent.run(data, mime_type=file.content_type)
+        except Exception as exc:
+            (request.app.state.uploads_dir / filename).unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=503, detail=f"Vision tagging unavailable: {exc}"
+            ) from exc
+        return {**draft, "image_path": filename}
 
     # -- profile -------------------------------------------------------
 

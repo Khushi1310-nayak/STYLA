@@ -23,6 +23,16 @@ class WardrobeItemOut(WardrobeItemIn):
     id: str
 
 
+class WardrobeScanOut(BaseModel):
+    label: str
+    category: Category
+    color: str
+    season_tags: list[str]
+    formality: int
+    confidence: float
+    image_path: str
+
+
 class ProfileUpdate(BaseModel):
     preferred_colors: list[str] | None = None
     disliked_items: list[str] | None = None

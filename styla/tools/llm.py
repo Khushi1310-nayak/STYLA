@@ -8,11 +8,12 @@ the next configured provider in the chain is tried.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 import requests
 
@@ -114,37 +115,15 @@ class LLMClient:
         max_tokens: int = 900,
     ) -> str:
         """Send a prompt to the first provider that answers."""
-        if not self.providers:
-            raise LLMError("No LLM providers configured")
-
-        usable = [
-            provider
-            for provider in self.providers
-            if self._failure_counts.get(provider.name, 0) < MAX_CONSECUTIVE_FAILURES
-        ]
-        if not usable:  # everything is cooling down - give them one more chance
-            usable = list(self.providers)
-            self._failure_counts.clear()
-
-        errors: list[str] = []
-        for provider in usable:
-            try:
-                result = self._call(
-                    provider,
-                    prompt,
-                    system=system,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
-                self._failure_counts[provider.name] = 0
-                return result
-            except Exception as exc:  # provider errors must never crash the app
-                self._failure_counts[provider.name] = (
-                    self._failure_counts.get(provider.name, 0) + 1
-                )
-                logger.warning("Provider %s failed: %s", provider.name, exc)
-                errors.append(f"{provider.name}: {exc}")
-        raise LLMError("All LLM providers failed -> " + " | ".join(errors))
+        return self._run_with_fallback(
+            lambda provider: self._call(
+                provider,
+                prompt,
+                system=system,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        )
 
     def complete_json(
         self,
@@ -160,7 +139,62 @@ class LLMClient:
         )
         return extract_json(raw)
 
+    def complete_vision(
+        self,
+        prompt: str,
+        image_bytes: bytes,
+        mime_type: str = "image/jpeg",
+        *,
+        system: str | None = None,
+        temperature: float = 0.2,
+        max_tokens: int = 600,
+    ) -> str:
+        """Like ``complete`` but sends an image alongside the prompt.
+
+        Vision support depends on the model: Gemini Flash handles images out
+        of the box; for the OpenAI-compatible providers pick a vision-capable
+        model in GROQ_MODEL / OPENROUTER_MODEL.
+        """
+        return self._run_with_fallback(
+            lambda provider: self._call(
+                provider,
+                prompt,
+                system=system,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                image=(image_bytes, mime_type),
+            )
+        )
+
     # -- provider implementations -------------------------------------
+
+    def _run_with_fallback(self, call: Callable[[ProviderConfig], str]) -> str:
+        """Try providers in order, skipping ones whose circuit is open."""
+        if not self.providers:
+            raise LLMError("No LLM providers configured")
+
+        usable = [
+            provider
+            for provider in self.providers
+            if self._failure_counts.get(provider.name, 0) < MAX_CONSECUTIVE_FAILURES
+        ]
+        if not usable:  # everything is cooling down - give them one more chance
+            usable = list(self.providers)
+            self._failure_counts.clear()
+
+        errors: list[str] = []
+        for provider in usable:
+            try:
+                result = call(provider)
+                self._failure_counts[provider.name] = 0
+                return result
+            except Exception as exc:  # provider errors must never crash the app
+                self._failure_counts[provider.name] = (
+                    self._failure_counts.get(provider.name, 0) + 1
+                )
+                logger.warning("Provider %s failed: %s", provider.name, exc)
+                errors.append(f"{provider.name}: {exc}")
+        raise LLMError("All LLM providers failed -> " + " | ".join(errors))
 
     def _call(
         self,
@@ -170,6 +204,7 @@ class LLMClient:
         system: str | None,
         temperature: float,
         max_tokens: int,
+        image: tuple[bytes, str] | None = None,
     ) -> str:
         if provider.name == "gemini":
             return self._call_gemini(
@@ -178,6 +213,7 @@ class LLMClient:
                 system=system,
                 temperature=temperature,
                 max_tokens=max_tokens,
+                image=image,
             )
         return self._call_openai_compatible(
             provider,
@@ -185,6 +221,7 @@ class LLMClient:
             system=system,
             temperature=temperature,
             max_tokens=max_tokens,
+            image=image,
         )
 
     def _call_gemini(
@@ -195,6 +232,7 @@ class LLMClient:
         system: str | None,
         temperature: float,
         max_tokens: int,
+        image: tuple[bytes, str] | None = None,
     ) -> str:
         url = f"{GEMINI_BASE_URL}/models/{provider.model}:generateContent"
         generation_config: dict[str, Any] = {
@@ -204,8 +242,19 @@ class LLMClient:
         thinking_budget = get_env("GEMINI_THINKING_BUDGET")
         if thinking_budget is not None:
             generation_config["thinkingConfig"] = {"thinkingBudget": int(thinking_budget)}
+        parts: list[dict[str, Any]] = [{"text": prompt}]
+        if image:
+            image_bytes, mime_type = image
+            parts.append(
+                {
+                    "inline_data": {
+                        "mime_type": mime_type,
+                        "data": base64.b64encode(image_bytes).decode("ascii"),
+                    }
+                }
+            )
         payload: dict[str, Any] = {
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "contents": [{"role": "user", "parts": parts}],
             "generationConfig": generation_config,
         }
         if system:
@@ -236,12 +285,25 @@ class LLMClient:
         system: str | None,
         temperature: float,
         max_tokens: int,
+        image: tuple[bytes, str] | None = None,
     ) -> str:
         base_url = OPENAI_COMPATIBLE_BASE_URLS[provider.name]
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
-        messages.append({"role": "user", "content": prompt})
+        if image:
+            image_bytes, mime_type = image
+            data_url = (
+                f"data:{mime_type};base64,"
+                f"{base64.b64encode(image_bytes).decode('ascii')}"
+            )
+            user_content: Any = [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]
+        else:
+            user_content = prompt
+        messages.append({"role": "user", "content": user_content})
         response = requests.post(
             f"{base_url}/chat/completions",
             json={
