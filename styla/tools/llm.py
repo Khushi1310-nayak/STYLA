@@ -20,7 +20,11 @@ from styla.config import get_env
 
 logger = logging.getLogger("STYLA.llm")
 
-DEFAULT_TIMEOUT = 60
+DEFAULT_TIMEOUT = 30
+
+# After this many consecutive failures a provider is skipped (circuit open)
+# for the rest of the process, so one dead free tier doesn't slow every call.
+MAX_CONSECUTIVE_FAILURES = 2
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
@@ -78,6 +82,7 @@ class LLMClient:
     def __init__(self, providers: list[ProviderConfig], timeout: int = DEFAULT_TIMEOUT):
         self.providers = providers
         self.timeout = timeout
+        self._failure_counts: dict[str, int] = {}
 
     @classmethod
     def from_env(cls, timeout: int = DEFAULT_TIMEOUT) -> "LLMClient | None":
@@ -114,17 +119,32 @@ class LLMClient:
         """Send a prompt to the first provider that answers."""
         if not self.providers:
             raise LLMError("No LLM providers configured")
+
+        usable = [
+            provider
+            for provider in self.providers
+            if self._failure_counts.get(provider.name, 0) < MAX_CONSECUTIVE_FAILURES
+        ]
+        if not usable:  # everything is cooling down - give them one more chance
+            usable = list(self.providers)
+            self._failure_counts.clear()
+
         errors: list[str] = []
-        for provider in self.providers:
+        for provider in usable:
             try:
-                return self._call(
+                result = self._call(
                     provider,
                     prompt,
                     system=system,
                     temperature=temperature,
                     max_tokens=max_tokens,
                 )
+                self._failure_counts[provider.name] = 0
+                return result
             except Exception as exc:  # provider errors must never crash the app
+                self._failure_counts[provider.name] = (
+                    self._failure_counts.get(provider.name, 0) + 1
+                )
                 logger.warning("Provider %s failed: %s", provider.name, exc)
                 errors.append(f"{provider.name}: {exc}")
         raise LLMError("All LLM providers failed -> " + " | ".join(errors))

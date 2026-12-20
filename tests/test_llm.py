@@ -20,3 +20,27 @@ def test_extract_json_fenced():
 def test_extract_json_invalid_raises():
     with pytest.raises(LLMError):
         extract_json("no json here")
+
+
+def test_circuit_breaker_skips_failing_provider():
+    from styla.tools.llm import LLMClient, ProviderConfig
+
+    class MixedClient(LLMClient):
+        def __init__(self):
+            super().__init__(
+                [ProviderConfig("gemini", "k", "m"), ProviderConfig("groq", "k", "m")]
+            )
+            self.calls: list[str] = []
+
+        def _call(self, provider, prompt, *, system, temperature, max_tokens):
+            self.calls.append(provider.name)
+            if provider.name == "gemini":
+                raise LLMError("boom")
+            return "ok"
+
+    client = MixedClient()
+    for _ in range(3):
+        assert client.complete("hi") == "ok"
+    # two gemini failures open the circuit; the third call skips it entirely
+    assert client.calls.count("gemini") == 2
+    assert client.calls.count("groq") == 3

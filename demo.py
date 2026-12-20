@@ -11,6 +11,7 @@ otherwise falls back to the deterministic agents.
 from __future__ import annotations
 
 import logging
+import sys
 from typing import Any
 
 from styla.config import load_env
@@ -52,6 +53,11 @@ def pretty_outfit_output(demo: dict[str, Any], title: str = "") -> None:
 
 
 def main() -> None:
+    # LLM output often contains typographic characters (e.g. non-breaking
+    # hyphens) that the legacy Windows console encoding cannot print.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s - %(message)s")
     load_env()
 
