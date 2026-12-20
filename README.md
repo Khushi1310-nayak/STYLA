@@ -28,6 +28,7 @@ styla/
 ├── scripts/
 │   ├── check_providers.py      # one tiny call per configured LLM provider
 │   ├── check_vision.py         # tag a photo from the command line
+│   ├── check_mcp.py            # list the MCP server's tools over stdio
 │   └── smoke_api.py            # end-to-end check against a running API
 ├── styla/
 │   ├── config.py               # tiny .env loader (no python-dotenv needed)
@@ -38,6 +39,8 @@ styla/
 │   ├── evaluation.py           # recommendation pass/fail checks
 │   ├── prompt_library.py       # loads prompts from styla/prompts/*.md
 │   ├── uploads.py              # local image storage for wardrobe photos
+│   ├── mcp_tools.py            # tool implementations for the MCP server
+│   ├── mcp_server.py           # MCP server (stdio) for Hermes / Claude / ...
 │   ├── orchestrator.py         # StylaOrchestrator - coordinates the agent team
 │   ├── api/
 │   │   ├── app.py              # FastAPI app factory + routes
@@ -68,6 +71,7 @@ styla/
     ├── test_storage.py
     ├── test_api.py
     ├── test_wardrobe_vision.py
+    ├── test_mcp_tools.py
     └── test_supabase_integration.py
 ```
 
@@ -166,6 +170,22 @@ returns a validated draft:
 Confirm or edit it with `POST /users/{user_id}/wardrobe` (pass `image_path`).
 Vision needs an image-capable model - Gemini Flash works out of the box; Groq's
 current model is text-only. CLI check: `python scripts/check_vision.py photo.jpg`.
+
+## MCP server (optional)
+
+`styla/mcp_server.py` exposes STYLA as MCP tools over stdio - `style_outfit`,
+`add_wardrobe_item`, `list_wardrobe`, `outfit_history` and `rate_outfit` - so
+any MCP host (Hermes Agent, Claude Desktop, ...) can act as a conversational
+front-end while STYLA stays the brain.
+
+```bash
+pip install -e .[mcp]
+python -m styla.mcp_server        # run the server (stdio)
+python scripts/check_mcp.py       # list its tools from a client
+```
+
+Register it in the host as a stdio server with command `python` and args
+`["-m", "styla.mcp_server"]`, working directory = this repository.
 
 ## Author
 
