@@ -6,14 +6,26 @@ from typing import Any
 
 
 def evaluate_recommendations(recommendations: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Same pass/fail rules as the notebook.
+    """Mark the better half of the recommendations as passing.
 
-    Phase 1 upgrades this to an LLM-as-judge that scores style coherence,
-    occasion fit and color harmony with a written rationale.
+    The heuristic score is a relative ranking signal, not a calibrated
+    quality score, so a fixed threshold is meaningless. An outfit passes
+    when it has an accessory suggestion and ranks in the top half.
+    Phase 5 replaces this with an LLM judge.
     """
-    results = []
-    for rec in recommendations:
-        score_ok = rec.get("score", 0) > 1.0 if "score" in rec else True
-        has_accessory = "accessory_suggestion" in rec
-        results.append({"desc": rec.get("desc"), "pass": score_ok and has_accessory})
-    return results
+    if not recommendations:
+        return []
+    order = sorted(
+        range(len(recommendations)),
+        key=lambda index: recommendations[index].get("score", 0),
+        reverse=True,
+    )
+    cutoff = max(1, len(recommendations) // 2)
+    keep = set(order[:cutoff])
+    return [
+        {
+            "desc": rec.get("desc"),
+            "pass": index in keep and "accessory_suggestion" in rec,
+        }
+        for index, rec in enumerate(recommendations)
+    ]

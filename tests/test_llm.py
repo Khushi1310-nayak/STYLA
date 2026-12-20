@@ -44,3 +44,17 @@ def test_circuit_breaker_skips_failing_provider():
     # two gemini failures open the circuit; the third call skips it entirely
     assert client.calls.count("gemini") == 2
     assert client.calls.count("groq") == 3
+
+
+def test_from_env_includes_huggingface(monkeypatch):
+    from styla.tools.llm import LLMClient
+
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "huggingface")
+    monkeypatch.setenv("HF_TOKEN", "hf_test_token")
+    monkeypatch.setenv("HF_MODEL", "Qwen/Qwen-Test")
+
+    client = LLMClient.from_env()
+
+    assert client is not None
+    assert client.provider_names == ["huggingface"]
+    assert client.providers[0].model == "Qwen/Qwen-Test"

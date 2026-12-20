@@ -32,6 +32,7 @@ OPENAI_COMPATIBLE_BASE_URLS = {
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "mistral": "https://api.mistral.ai/v1",
+    "huggingface": "https://router.huggingface.co/v1",
 }
 
 DEFAULT_MODELS = {
@@ -39,6 +40,7 @@ DEFAULT_MODELS = {
     "groq": "openai/gpt-oss-120b",
     "openrouter": "nvidia/nemotron-3.5-lightning:free",
     "mistral": "mistral-small-latest",
+    "huggingface": "Qwen/Qwen2.5-72B-Instruct",
 }
 
 API_KEY_ENV = {
@@ -46,7 +48,11 @@ API_KEY_ENV = {
     "groq": "GROQ_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "mistral": "MISTRAL_API_KEY",
+    "huggingface": "HF_TOKEN",
 }
+
+# Providers whose model override uses a non-default env var name.
+MODEL_ENV = {"huggingface": "HF_MODEL"}
 
 _JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 
@@ -100,7 +106,9 @@ class LLMClient:
             api_key = get_env(env_key)
             if not api_key:
                 continue
-            model = get_env(f"{name.upper()}_MODEL", DEFAULT_MODELS[name])
+            model = get_env(
+                MODEL_ENV.get(name, f"{name.upper()}_MODEL"), DEFAULT_MODELS[name]
+            )
             providers.append(ProviderConfig(name=name, api_key=api_key, model=model or DEFAULT_MODELS[name]))
         return cls(providers, timeout=timeout) if providers else None
 

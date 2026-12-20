@@ -67,6 +67,7 @@ Keys used by the project:
 | `GEMINI_API_KEY` | Google Gemini | Primary provider (free tier) |
 | `GROQ_API_KEY` | Groq | Fast fallback |
 | `OPENROUTER_API_KEY` | OpenRouter | Fallback, free model variants |
+| `HF_TOKEN` | Hugging Face | Open models via Inference Providers (set `HF_MODEL`) |
 | `MISTRAL_API_KEY` | Mistral | Fallback |
 
 Optional model overrides: `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`,
@@ -84,6 +85,9 @@ Provider notes (verified December 2026):
 - **OpenRouter** - works with `nvidia/nemotron-3.5-lightning:free`; free model
   availability and rate limits rotate, so check
   `https://openrouter.ai/models?max_price=0` if one stops working.
+- **Hugging Face** - OpenAI-compatible router at `router.huggingface.co`;
+  set `HF_MODEL` to a model your token can access (browse them at
+  `https://huggingface.co/models?inference=warm`).
 - **Mistral** - the API key is valid but the account currently has no free
   budget (`402`), so it stays last in the chain.
 

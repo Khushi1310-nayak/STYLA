@@ -64,3 +64,14 @@ def test_llm_backed_trend_agent():
     assert result["source"] == "llm"
     assert result["trends"] == ["quiet luxury"]
     assert memory.trends == ["quiet luxury"]
+
+
+def test_evaluate_recommendations_marks_best_half():
+    from styla.evaluation import evaluate_recommendations
+
+    recs = [
+        {"desc": "low", "score": -3.0, "accessory_suggestion": "watch"},
+        {"desc": "high", "score": 8.0, "accessory_suggestion": "necklace"},
+    ]
+    results = evaluate_recommendations(recs)
+    assert [r["pass"] for r in results] == [False, True]
