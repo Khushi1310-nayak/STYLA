@@ -1,0 +1,248 @@
+"""Provider-agnostic LLM client with automatic fallback.
+
+Free-tier friendly: Gemini first, then Groq, OpenRouter and Mistral.
+Gemini uses its native REST API; the others speak the OpenAI-compatible
+chat completions API. If a provider fails (quota, network, bad model),
+the next configured provider in the chain is tried.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any
+
+import requests
+
+from styla.config import get_env
+
+logger = logging.getLogger("STYLA.llm")
+
+DEFAULT_TIMEOUT = 60
+
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+
+OPENAI_COMPATIBLE_BASE_URLS = {
+    "groq": "https://api.groq.com/openai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "mistral": "https://api.mistral.ai/v1",
+}
+
+DEFAULT_MODELS = {
+    "gemini": "gemini-flash-latest",  # alias - always points at the current Flash model
+    "groq": "openai/gpt-oss-120b",
+    "openrouter": "nvidia/nemotron-3.5-lightning:free",
+    "mistral": "mistral-small-latest",
+}
+
+API_KEY_ENV = {
+    "gemini": "GEMINI_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+}
+
+_JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
+
+
+class LLMError(RuntimeError):
+    """Raised when no provider can produce a usable response."""
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    name: str
+    api_key: str
+    model: str
+
+
+def extract_json(text: str) -> dict[str, Any]:
+    """Pull the first JSON object out of an LLM response."""
+    match = _JSON_FENCE.search(text)
+    if match:
+        text = match.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end < start:
+        raise LLMError(f"No JSON object found in LLM response: {text[:200]!r}")
+    try:
+        return json.loads(text[start : end + 1])
+    except json.JSONDecodeError as exc:
+        raise LLMError(f"Invalid JSON from LLM: {exc}") from exc
+
+
+class LLMClient:
+    """Small multi-provider client used by every LLM-powered agent."""
+
+    def __init__(self, providers: list[ProviderConfig], timeout: int = DEFAULT_TIMEOUT):
+        self.providers = providers
+        self.timeout = timeout
+
+    @classmethod
+    def from_env(cls, timeout: int = DEFAULT_TIMEOUT) -> "LLMClient | None":
+        """Build a client from the .env / process environment.
+
+        Returns None when no provider key is configured, which lets the
+        orchestrator run fully offline.
+        """
+        order = (get_env("LLM_PROVIDER_ORDER") or "gemini,groq,openrouter,mistral").split(",")
+        providers: list[ProviderConfig] = []
+        for name in (part.strip().lower() for part in order if part.strip()):
+            env_key = API_KEY_ENV.get(name)
+            if not env_key:
+                continue
+            api_key = get_env(env_key)
+            if not api_key:
+                continue
+            model = get_env(f"{name.upper()}_MODEL", DEFAULT_MODELS[name])
+            providers.append(ProviderConfig(name=name, api_key=api_key, model=model or DEFAULT_MODELS[name]))
+        return cls(providers, timeout=timeout) if providers else None
+
+    @property
+    def provider_names(self) -> list[str]:
+        return [provider.name for provider in self.providers]
+
+    def complete(
+        self,
+        prompt: str,
+        *,
+        system: str | None = None,
+        temperature: float = 0.4,
+        max_tokens: int = 900,
+    ) -> str:
+        """Send a prompt to the first provider that answers."""
+        if not self.providers:
+            raise LLMError("No LLM providers configured")
+        errors: list[str] = []
+        for provider in self.providers:
+            try:
+                return self._call(
+                    provider,
+                    prompt,
+                    system=system,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+            except Exception as exc:  # provider errors must never crash the app
+                logger.warning("Provider %s failed: %s", provider.name, exc)
+                errors.append(f"{provider.name}: {exc}")
+        raise LLMError("All LLM providers failed -> " + " | ".join(errors))
+
+    def complete_json(
+        self,
+        prompt: str,
+        *,
+        system: str | None = None,
+        temperature: float = 0.2,
+        max_tokens: int = 900,
+    ) -> dict[str, Any]:
+        """Like ``complete`` but parsed and validated as a JSON object."""
+        raw = self.complete(
+            prompt, system=system, temperature=temperature, max_tokens=max_tokens
+        )
+        return extract_json(raw)
+
+    # -- provider implementations -------------------------------------
+
+    def _call(
+        self,
+        provider: ProviderConfig,
+        prompt: str,
+        *,
+        system: str | None,
+        temperature: float,
+        max_tokens: int,
+    ) -> str:
+        if provider.name == "gemini":
+            return self._call_gemini(
+                provider,
+                prompt,
+                system=system,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        return self._call_openai_compatible(
+            provider,
+            prompt,
+            system=system,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+
+    def _call_gemini(
+        self,
+        provider: ProviderConfig,
+        prompt: str,
+        *,
+        system: str | None,
+        temperature: float,
+        max_tokens: int,
+    ) -> str:
+        url = f"{GEMINI_BASE_URL}/models/{provider.model}:generateContent"
+        generation_config: dict[str, Any] = {
+            "temperature": temperature,
+            "maxOutputTokens": max_tokens,
+        }
+        thinking_budget = get_env("GEMINI_THINKING_BUDGET")
+        if thinking_budget is not None:
+            generation_config["thinkingConfig"] = {"thinkingBudget": int(thinking_budget)}
+        payload: dict[str, Any] = {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": generation_config,
+        }
+        if system:
+            payload["systemInstruction"] = {"parts": [{"text": system}]}
+        response = requests.post(
+            url,
+            json=payload,
+            headers={"x-goog-api-key": provider.api_key},
+            timeout=self.timeout,
+        )
+        if response.status_code >= 400:
+            raise LLMError(f"Gemini HTTP {response.status_code}: {response.text[:300]}")
+        data = response.json()
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+        except (KeyError, IndexError) as exc:
+            raise LLMError(f"Unexpected Gemini response: {str(data)[:300]}") from exc
+        text = "".join(part.get("text", "") for part in parts)
+        if not text.strip():
+            raise LLMError(f"Gemini returned an empty response: {str(data)[:300]}")
+        return text
+
+    def _call_openai_compatible(
+        self,
+        provider: ProviderConfig,
+        prompt: str,
+        *,
+        system: str | None,
+        temperature: float,
+        max_tokens: int,
+    ) -> str:
+        base_url = OPENAI_COMPATIBLE_BASE_URLS[provider.name]
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+        response = requests.post(
+            f"{base_url}/chat/completions",
+            json={
+                "model": provider.model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            },
+            headers={"Authorization": f"Bearer {provider.api_key}"},
+            timeout=self.timeout,
+        )
+        if response.status_code >= 400:
+            raise LLMError(f"{provider.name} HTTP {response.status_code}: {response.text[:300]}")
+        data = response.json()
+        try:
+            content = data["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError) as exc:
+            raise LLMError(f"Unexpected {provider.name} response: {str(data)[:300]}") from exc
+        if not content.strip():
+            raise LLMError(f"{provider.name} returned an empty response: {str(data)[:300]}")
+        return content
