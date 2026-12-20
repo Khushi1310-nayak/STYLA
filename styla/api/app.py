@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Security
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import APIKeyHeader
 
 from styla.api.schemas import (
     FeedbackIn,
@@ -17,7 +19,7 @@ from styla.api.schemas import (
     WardrobeItemIn,
     WardrobeItemOut,
 )
-from styla.config import load_env
+from styla.config import get_env, load_env
 from styla.memory import SessionMemory
 from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
@@ -26,9 +28,30 @@ from styla.tools.llm import LLMClient
 
 logger = logging.getLogger("STYLA.api")
 
+DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
 
-def create_app(storage: Storage | None = None, llm: LLMClient | None = None) -> FastAPI:
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def create_app(
+    storage: Storage | None = None,
+    llm: LLMClient | None = None,
+    api_key: str | None = None,
+    cors_origins: list[str] | None = None,
+) -> FastAPI:
     """Build the app. Dependencies are injectable for tests."""
+    expected_key = api_key or get_env("STYLA_API_KEY")
+    if not expected_key:
+        raise RuntimeError(
+            "STYLA_API_KEY is not set - refusing to start an unauthenticated API. "
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+        )
+    origins = cors_origins or [
+        origin.strip()
+        for origin in (get_env("CORS_ORIGINS") or DEFAULT_CORS_ORIGINS).split(",")
+        if origin.strip()
+    ]
+
     app = FastAPI(
         title="STYLA API",
         version="0.2.0",
@@ -39,10 +62,19 @@ def create_app(storage: Storage | None = None, llm: LLMClient | None = None) -> 
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],  # dev-friendly; tighten before deploying publicly
+        allow_origins=origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    def require_api_key(key: str | None = Security(api_key_header)) -> None:
+        if key is None or not secrets.compare_digest(key, expected_key):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or missing API key (send it as X-API-Key)",
+            )
+
+    protected = APIRouter(dependencies=[Depends(require_api_key)])
 
     @app.get("/health")
     def health(request: Request) -> dict[str, Any]:
@@ -55,12 +87,12 @@ def create_app(storage: Storage | None = None, llm: LLMClient | None = None) -> 
 
     # -- wardrobe ------------------------------------------------------
 
-    @app.get("/users/{user_id}/wardrobe", response_model=list[WardrobeItemOut])
+    @protected.get("/users/{user_id}/wardrobe", response_model=list[WardrobeItemOut])
     def list_wardrobe(user_id: str, request: Request) -> list[dict[str, Any]]:
         items = request.app.state.storage.list_wardrobe(user_id)
         return [asdict(item) for item in items]
 
-    @app.post(
+    @protected.post(
         "/users/{user_id}/wardrobe",
         response_model=WardrobeItemOut,
         status_code=201,
@@ -82,14 +114,14 @@ def create_app(storage: Storage | None = None, llm: LLMClient | None = None) -> 
         )
         return asdict(stored)
 
-    @app.delete("/users/{user_id}/wardrobe/{item_id}", status_code=204)
+    @protected.delete("/users/{user_id}/wardrobe/{item_id}", status_code=204)
     def delete_wardrobe_item(user_id: str, item_id: str, request: Request) -> None:
         if not request.app.state.storage.delete_wardrobe_item(user_id, item_id):
             raise HTTPException(status_code=404, detail="Wardrobe item not found")
 
     # -- profile -------------------------------------------------------
 
-    @app.put("/users/{user_id}/profile", response_model=ProfileOut)
+    @protected.put("/users/{user_id}/profile", response_model=ProfileOut)
     def update_profile(
         user_id: str, update: ProfileUpdate, request: Request
     ) -> ProfileOut:
@@ -109,7 +141,7 @@ def create_app(storage: Storage | None = None, llm: LLMClient | None = None) -> 
 
     # -- styling -------------------------------------------------------
 
-    @app.post("/stylize")
+    @protected.post("/stylize")
     def stylize(payload: StylizeRequest, request: Request) -> dict[str, Any]:
         storage = request.app.state.storage
         profile = storage.get_or_create_user(payload.user_id)
@@ -138,13 +170,13 @@ def create_app(storage: Storage | None = None, llm: LLMClient | None = None) -> 
 
     # -- history & feedback ---------------------------------------------
 
-    @app.get("/users/{user_id}/history")
+    @protected.get("/users/{user_id}/history")
     def history(
         user_id: str, request: Request, limit: int = Query(20, ge=1, le=100)
     ) -> list[dict[str, Any]]:
         return request.app.state.storage.list_history(user_id, limit=limit)
 
-    @app.post("/feedback", status_code=201)
+    @protected.post("/feedback", status_code=201)
     def feedback(payload: FeedbackIn, request: Request) -> dict[str, int]:
         try:
             feedback_id = request.app.state.storage.save_feedback(
@@ -154,6 +186,7 @@ def create_app(storage: Storage | None = None, llm: LLMClient | None = None) -> 
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"feedback_id": feedback_id}
 
+    app.include_router(protected)
     return app
 
 

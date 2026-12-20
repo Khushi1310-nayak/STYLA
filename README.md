@@ -64,7 +64,8 @@ styla/
     ├── test_smoke.py
     ├── test_llm.py
     ├── test_storage.py
-    └── test_api.py
+    ├── test_api.py
+    └── test_supabase_integration.py
 ```
 
 ## Setup
@@ -81,12 +82,14 @@ Keys used by the project:
 | `GEMINI_API_KEY` | Google Gemini | Primary provider (free tier) |
 | `GROQ_API_KEY` | Groq | Fast fallback |
 | `OPENROUTER_API_KEY` | OpenRouter | Fallback, free model variants |
-| `HF_TOKEN` | Hugging Face | Open models via Inference Providers (set `HF_MODEL`) |
-| `MISTRAL_API_KEY` | Mistral | Fallback |
+
+The API also requires `STYLA_API_KEY` - any long random string, e.g.
+`python -c "import secrets; print(secrets.token_urlsafe(32))"`. Clients send it
+as the `X-API-Key` header. `CORS_ORIGINS` (comma-separated) controls which
+browser origins may call the API.
 
 Optional model overrides: `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`,
-`MISTRAL_MODEL`, and `LLM_PROVIDER_ORDER` (default
-`gemini,groq,openrouter,mistral`).
+and `LLM_PROVIDER_ORDER` (default `gemini,groq,openrouter`).
 
 `GEMINI_THINKING_BUDGET=0` disables Gemini's "thinking" tokens, which otherwise
 can consume the whole response budget on short JSON outputs.
@@ -94,17 +97,11 @@ can consume the whole response budget on short JSON outputs.
 Provider notes (verified December 2026):
 
 - **Gemini** - works with the `gemini-flash-latest` alias (free tier; capacity
-  spikes return 503, which the fallback chain absorbs).
-- **Groq** - works with `openai/gpt-oss-120b`.
+  spikes return 503/429, which the fallback chain absorbs).
+- **Groq** - works with `openai/gpt-oss-120b` and is the most reliable provider.
 - **OpenRouter** - works with `nvidia/nemotron-3.5-lightning:free`; free model
   availability and rate limits rotate, so check
   `https://openrouter.ai/models?max_price=0` if one stops working.
-- **Hugging Face** - the token can list models through the OpenAI-compatible
-  router at `router.huggingface.co`, but inference returns `402` without PRO or
-  pre-paid credits (as of December 2026), so it is not in the default provider
-  order. The provider stays supported in code for when credits exist.
-- **Mistral** - the API key is valid but the account currently has no free
-  budget (`402`), so it stays last in the chain.
 
 The client tries providers in that order and moves to the next one whenever a
 call fails (quota, network, retired model), so a dead free tier never breaks the
@@ -114,7 +111,9 @@ app - each agent also has a deterministic fallback.
 
 ```bash
 python demo.py          # two demo flows (LLM when keys exist, offline otherwise)
-python -m pytest -q     # tests (never call the network)
+python -m pytest -q     # offline tests (never call the network)
+
+python -m pytest -m integration -q   # live Supabase test (uses .env, cleans up after itself)
 
 python run_api.py       # REST API on http://127.0.0.1:8000/docs
 python scripts/smoke_api.py  # end-to-end check while the API runs
@@ -123,6 +122,9 @@ python scripts/smoke_api.py  # end-to-end check while the API runs
 Both demo runs use a fixed RNG seed, so the heuristic parts are reproducible.
 
 ## REST API
+
+Every endpoint except `/health` requires the `X-API-Key` header (the
+`STYLA_API_KEY` from `.env`). The app refuses to start without a configured key.
 
 | Method | Path | Purpose |
 |---|---|---|

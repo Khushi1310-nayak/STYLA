@@ -4,6 +4,9 @@ from fastapi.testclient import TestClient
 from styla.api.app import create_app
 from styla.storage.sqlite import SQLiteStorage
 
+API_KEY = "test-key"
+AUTH = {"X-API-Key": API_KEY}
+
 TOP = {
     "label": "White T-shirt",
     "category": "top",
@@ -17,10 +20,10 @@ BOTTOM = {"label": "Blue Jeans", "category": "bottom", "color": "blue", "formali
 @pytest.fixture
 def client(tmp_path):
     storage = SQLiteStorage(tmp_path / "api.db")
-    return TestClient(create_app(storage=storage, llm=None))
+    return TestClient(create_app(storage=storage, llm=None, api_key=API_KEY))
 
 
-def test_health(client):
+def test_health_is_public(client):
     response = client.get("/health")
     assert response.status_code == 200
     body = response.json()
@@ -29,28 +32,47 @@ def test_health(client):
     assert body["llm_providers"] == []
 
 
+def test_endpoints_require_api_key(client):
+    assert client.get("/users/u1/wardrobe").status_code == 401
+    assert (
+        client.get("/users/u1/wardrobe", headers={"X-API-Key": "wrong"}).status_code == 401
+    )
+    assert client.get("/users/u1/wardrobe", headers=AUTH).status_code == 200
+
+
+def test_app_refuses_to_start_without_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("STYLA_API_KEY", raising=False)
+    with pytest.raises(RuntimeError):
+        create_app(storage=SQLiteStorage(tmp_path / "api.db"), llm=None, api_key=None)
+
+
 def test_wardrobe_crud(client):
-    created = client.post("/users/u1/wardrobe", json=TOP)
+    created = client.post("/users/u1/wardrobe", json=TOP, headers=AUTH)
     assert created.status_code == 201
     item = created.json()
     assert item["id"]
 
-    listed = client.get("/users/u1/wardrobe").json()
+    listed = client.get("/users/u1/wardrobe", headers=AUTH).json()
     assert [entry["id"] for entry in listed] == [item["id"]]
 
-    deleted = client.delete(f"/users/u1/wardrobe/{item['id']}")
+    deleted = client.delete(f"/users/u1/wardrobe/{item['id']}", headers=AUTH)
     assert deleted.status_code == 204
-    assert client.get("/users/u1/wardrobe").json() == []
-    assert client.delete(f"/users/u1/wardrobe/{item['id']}").status_code == 404
+    assert client.get("/users/u1/wardrobe", headers=AUTH).json() == []
+    assert client.delete(f"/users/u1/wardrobe/{item['id']}", headers=AUTH).status_code == 404
 
 
 def test_wardrobe_validation(client):
-    assert client.post("/users/u1/wardrobe", json={"label": "Hat", "category": "hat"}).status_code == 422
+    response = client.post(
+        "/users/u1/wardrobe", json={"label": "Hat", "category": "hat"}, headers=AUTH
+    )
+    assert response.status_code == 422
 
 
 def test_profile_update(client):
     response = client.put(
-        "/users/u1/profile", json={"preferred_colors": ["blue"], "body_shape": "apple"}
+        "/users/u1/profile",
+        json={"preferred_colors": ["blue"], "body_shape": "apple"},
+        headers=AUTH,
     )
     assert response.status_code == 200
     body = response.json()
@@ -59,28 +81,36 @@ def test_profile_update(client):
 
 
 def test_stylize_history_feedback(client):
-    client.post("/users/u1/wardrobe", json=TOP)
-    client.post("/users/u1/wardrobe", json=BOTTOM)
+    client.post("/users/u1/wardrobe", json=TOP, headers=AUTH)
+    client.post("/users/u1/wardrobe", json=BOTTOM, headers=AUTH)
 
-    result = client.post("/stylize", json={"user_id": "u1", "event_type": "casual", "temp_c": 28})
+    result = client.post(
+        "/stylize",
+        json={"user_id": "u1", "event_type": "casual", "temp_c": 28},
+        headers=AUTH,
+    )
     assert result.status_code == 200
     body = result.json()
     assert body["outfit_id"]
     assert body["final_recommendations"]
     assert body["evaluation"]["source"] == "heuristic"
 
-    history = client.get("/users/u1/history").json()
+    history = client.get("/users/u1/history", headers=AUTH).json()
     assert history[0]["outfit_id"] == body["outfit_id"]
 
     feedback = client.post(
-        "/feedback", json={"user_id": "u1", "outfit_id": body["outfit_id"], "rating": 1}
+        "/feedback",
+        json={"user_id": "u1", "outfit_id": body["outfit_id"], "rating": 1},
+        headers=AUTH,
     )
     assert feedback.status_code == 201
 
-    missing = client.post("/feedback", json={"user_id": "u1", "outfit_id": 9999, "rating": 1})
+    missing = client.post(
+        "/feedback", json={"user_id": "u1", "outfit_id": 9999, "rating": 1}, headers=AUTH
+    )
     assert missing.status_code == 404
 
 
 def test_stylize_requires_wardrobe(client):
-    response = client.post("/stylize", json={"user_id": "empty-user"})
+    response = client.post("/stylize", json={"user_id": "empty-user"}, headers=AUTH)
     assert response.status_code == 400

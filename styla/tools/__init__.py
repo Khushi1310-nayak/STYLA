@@ -1,6 +1,6 @@
 """External tools used by the agents.
 
-- ``llm.py``     - multi-provider LLM client (Gemini / Groq / OpenRouter / Mistral)
+- ``llm.py``     - multi-provider LLM client (Gemini / Groq / OpenRouter)
 - ``weather.py`` - Open-Meteo current weather (free, no API key)
 
 Planned:

@@ -1,6 +1,6 @@
 """Provider-agnostic LLM client with automatic fallback.
 
-Free-tier friendly: Gemini first, then Groq, OpenRouter and Mistral.
+Free-tier friendly: Gemini first, then Groq and OpenRouter.
 Gemini uses its native REST API; the others speak the OpenAI-compatible
 chat completions API. If a provider fails (quota, network, bad model),
 the next configured provider in the chain is tried.
@@ -31,28 +31,19 @@ GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 OPENAI_COMPATIBLE_BASE_URLS = {
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
-    "mistral": "https://api.mistral.ai/v1",
-    "huggingface": "https://router.huggingface.co/v1",
 }
 
 DEFAULT_MODELS = {
     "gemini": "gemini-flash-latest",  # alias - always points at the current Flash model
     "groq": "openai/gpt-oss-120b",
     "openrouter": "nvidia/nemotron-3.5-lightning:free",
-    "mistral": "mistral-small-latest",
-    "huggingface": "Qwen/Qwen3.5-35B-A3B",
 }
 
 API_KEY_ENV = {
     "gemini": "GEMINI_API_KEY",
     "groq": "GROQ_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
-    "mistral": "MISTRAL_API_KEY",
-    "huggingface": "HF_TOKEN",
 }
-
-# Providers whose model override uses a non-default env var name.
-MODEL_ENV = {"huggingface": "HF_MODEL"}
 
 _JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 
@@ -97,7 +88,7 @@ class LLMClient:
         Returns None when no provider key is configured, which lets the
         orchestrator run fully offline.
         """
-        order = (get_env("LLM_PROVIDER_ORDER") or "gemini,groq,openrouter,mistral").split(",")
+        order = (get_env("LLM_PROVIDER_ORDER") or "gemini,groq,openrouter").split(",")
         providers: list[ProviderConfig] = []
         for name in (part.strip().lower() for part in order if part.strip()):
             env_key = API_KEY_ENV.get(name)
@@ -106,9 +97,7 @@ class LLMClient:
             api_key = get_env(env_key)
             if not api_key:
                 continue
-            model = get_env(
-                MODEL_ENV.get(name, f"{name.upper()}_MODEL"), DEFAULT_MODELS[name]
-            )
+            model = get_env(f"{name.upper()}_MODEL", DEFAULT_MODELS[name])
             providers.append(ProviderConfig(name=name, api_key=api_key, model=model or DEFAULT_MODELS[name]))
         return cls(providers, timeout=timeout) if providers else None
 

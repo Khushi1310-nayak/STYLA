@@ -46,15 +46,11 @@ def test_circuit_breaker_skips_failing_provider():
     assert client.calls.count("groq") == 3
 
 
-def test_from_env_includes_huggingface(monkeypatch):
+def test_from_env_without_keys_returns_none(monkeypatch):
     from styla.tools.llm import LLMClient
 
-    monkeypatch.setenv("LLM_PROVIDER_ORDER", "huggingface")
-    monkeypatch.setenv("HF_TOKEN", "hf_test_token")
-    monkeypatch.setenv("HF_MODEL", "Qwen/Qwen-Test")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "gemini,groq,openrouter")
+    for env_key in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(env_key, raising=False)
 
-    client = LLMClient.from_env()
-
-    assert client is not None
-    assert client.provider_names == ["huggingface"]
-    assert client.providers[0].model == "Qwen/Qwen-Test"
+    assert LLMClient.from_env() is None
