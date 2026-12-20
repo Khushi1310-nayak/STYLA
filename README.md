@@ -85,9 +85,10 @@ Provider notes (verified December 2026):
 - **OpenRouter** - works with `nvidia/nemotron-3.5-lightning:free`; free model
   availability and rate limits rotate, so check
   `https://openrouter.ai/models?max_price=0` if one stops working.
-- **Hugging Face** - OpenAI-compatible router at `router.huggingface.co`;
-  set `HF_MODEL` to a model your token can access (browse them at
-  `https://huggingface.co/models?inference=warm`).
+- **Hugging Face** - the token can list models through the OpenAI-compatible
+  router at `router.huggingface.co`, but inference returns `402` without PRO or
+  pre-paid credits (as of December 2026), so it is not in the default provider
+  order. The provider stays supported in code for when credits exist.
 - **Mistral** - the API key is valid but the account currently has no free
   budget (`402`), so it stays last in the chain.
 

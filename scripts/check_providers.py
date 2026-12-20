@@ -27,7 +27,7 @@ def main() -> None:
     for provider in client.providers:
         single = LLMClient([provider])
         try:
-            reply = single.complete("Reply with exactly: OK", max_tokens=50, temperature=0)
+            reply = single.complete("Reply with exactly: OK", max_tokens=200, temperature=0)
             print(f"[OK]     {provider.name:10s} ({provider.model}) -> {reply.strip()[:60]!r}")
         except Exception as exc:
             print(f"[FAILED] {provider.name:10s} ({provider.model}) -> {exc}")

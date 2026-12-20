@@ -40,7 +40,7 @@ DEFAULT_MODELS = {
     "groq": "openai/gpt-oss-120b",
     "openrouter": "nvidia/nemotron-3.5-lightning:free",
     "mistral": "mistral-small-latest",
-    "huggingface": "Qwen/Qwen2.5-72B-Instruct",
+    "huggingface": "Qwen/Qwen3.5-35B-A3B",
 }
 
 API_KEY_ENV = {
