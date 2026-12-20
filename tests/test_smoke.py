@@ -75,3 +75,46 @@ def test_evaluate_recommendations_marks_best_half():
     ]
     results = evaluate_recommendations(recs)
     assert [r["pass"] for r in results] == [False, True]
+
+
+def test_outfit_combinations_cover_all_shoes_and_accessories():
+    import random
+
+    from styla.agents.outfit import OutfitAgent
+    from styla.memory import SessionMemory
+    from styla.models import WardrobeItem
+
+    wardrobe = [
+        WardrobeItem("t1", "Shirt", "top", "white", ["all"], 1),
+        WardrobeItem("b1", "Jeans", "bottom", "blue", ["all"], 1),
+        WardrobeItem("s1", "Sneakers", "shoes", "white", ["all"], 1),
+        WardrobeItem("s2", "Boots", "shoes", "black", ["all"], 3),
+        WardrobeItem("a1", "Watch", "accessory", "black", ["all"], 1),
+        WardrobeItem("a2", "Scarf", "accessory", "beige", ["all"], 1),
+    ]
+    agent = OutfitAgent("OutfitAgent", SessionMemory(), rng=random.Random(1))
+    combos = list(agent.iter_combinations(wardrobe))
+
+    shoe_ids = {item.id for combo in combos for item in combo if item.category == "shoes"}
+    accessory_ids = {
+        item.id for combo in combos for item in combo if item.category == "accessory"
+    }
+    assert shoe_ids == {"s1", "s2"}
+    assert accessory_ids == {"a1", "a2"}
+
+
+def test_onepiece_outfits_include_shoes():
+    import random
+
+    from styla.agents.outfit import OutfitAgent
+    from styla.memory import SessionMemory
+    from styla.models import WardrobeItem
+
+    wardrobe = [
+        WardrobeItem("d1", "Red Dress", "onepiece", "red", ["summer"], 5),
+        WardrobeItem("s1", "Heels", "shoes", "nude", ["all"], 4),
+    ]
+    agent = OutfitAgent("OutfitAgent", SessionMemory(), rng=random.Random(1))
+    combos = list(agent.iter_combinations(wardrobe))
+    assert combos
+    assert all(any(item.category == "shoes" for item in combo) for combo in combos)

@@ -10,8 +10,8 @@ real product, one phase at a time.
 |---|---|---|
 | 0 | Refactor the notebook into a clean Python package | done |
 | 1 | Real agent brain: multi-provider LLM client, prompts, Open-Meteo weather | done |
-| 2 | FastAPI backend + Supabase persistence | next |
-| 3 | Wardrobe intelligence (vision tagging of clothing photos) | |
+| 2 | FastAPI backend + persistent storage (SQLite default, Supabase option) | done |
+| 3 | Wardrobe intelligence (vision tagging of clothing photos) | next |
 | 4 | Next.js UI (editorial, mobile-first PWA) | |
 | 5 | Feedback loop + evaluation harness | |
 
@@ -20,19 +20,30 @@ real product, one phase at a time.
 ```
 styla/
 ├── demo.py                     # same demo runs as the original notebook
+├── run_api.py                  # starts the FastAPI server on 127.0.0.1:8000
 ├── pyproject.toml
 ├── .env.example                # copy to .env and add your provider keys
+├── supabase/
+│   └── schema.sql              # Postgres tables for the Supabase backend
 ├── scripts/
-│   └── check_providers.py      # one tiny call per configured LLM provider
+│   ├── check_providers.py      # one tiny call per configured LLM provider
+│   └── smoke_api.py            # end-to-end check against a running API
 ├── styla/
 │   ├── config.py               # tiny .env loader (no python-dotenv needed)
 │   ├── models.py               # WardrobeItem, UserProfile
 │   ├── utils.py                # color harmony, formality distance, season mapping
-│   ├── memory.py               # SessionMemory (in-process for now)
+│   ├── memory.py               # SessionMemory (per-request)
 │   ├── demo_data.py            # seed wardrobe used by demo + tests
 │   ├── evaluation.py           # recommendation pass/fail checks
 │   ├── prompt_library.py       # loads prompts from styla/prompts/*.md
 │   ├── orchestrator.py         # StylaOrchestrator - coordinates the agent team
+│   ├── api/
+│   │   ├── app.py              # FastAPI app factory + routes
+│   │   └── schemas.py          # Pydantic request/response models
+│   ├── storage/
+│   │   ├── base.py             # Storage protocol
+│   │   ├── sqlite.py           # zero-config default backend
+│   │   └── supabase.py         # PostgREST backend (requires schema.sql)
 │   ├── agents/
 │   │   ├── base.py             # AgentBase (name, memory, logging)
 │   │   ├── wardrobe.py         # inventory management
@@ -40,7 +51,7 @@ styla/
 │   │   ├── weather.py          # weather adaptation (Open-Meteo + fallback)
 │   │   ├── color_body.py       # color palette + body shape (LLM + fallback)
 │   │   ├── event.py            # occasion formality constraints
-│   │   ├── outfit.py           # candidate generation + heuristic ranking
+│   │   ├── outfit.py           # combination search + heuristic ranking
 │   │   ├── accessories.py      # finishing touches (LLM + fallback)
 │   │   └── evaluator.py        # LLM-as-judge ranking + rationale
 │   ├── ranking/
@@ -50,7 +61,10 @@ styla/
 │       ├── llm.py              # multi-provider LLM client with automatic fallback
 │       └── weather.py          # Open-Meteo current weather (free, no key)
 └── tests/
-    └── test_smoke.py
+    ├── test_smoke.py
+    ├── test_llm.py
+    ├── test_storage.py
+    └── test_api.py
 ```
 
 ## Setup
@@ -100,10 +114,36 @@ app - each agent also has a deterministic fallback.
 
 ```bash
 python demo.py          # two demo flows (LLM when keys exist, offline otherwise)
-python -m pytest -q     # smoke tests (never call the network)
+python -m pytest -q     # tests (never call the network)
+
+python run_api.py       # REST API on http://127.0.0.1:8000/docs
+python scripts/smoke_api.py  # end-to-end check while the API runs
 ```
 
 Both demo runs use a fixed RNG seed, so the heuristic parts are reproducible.
+
+## REST API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Status, storage backend, LLM providers |
+| GET | `/users/{user_id}/wardrobe` | List wardrobe items |
+| POST | `/users/{user_id}/wardrobe` | Add an item (201) |
+| DELETE | `/users/{user_id}/wardrobe/{item_id}` | Remove an item (204 / 404) |
+| PUT | `/users/{user_id}/profile` | Update style preferences |
+| POST | `/stylize` | Run the agent team, save the outfit, return `outfit_id` |
+| GET | `/users/{user_id}/history` | Past outfits, newest first |
+| POST | `/feedback` | 👍/👎 on a saved outfit |
+
+Interactive docs: `http://127.0.0.1:8000/docs`.
+
+### Storage
+
+- **SQLite (default)** - a local `styla.db` file, zero setup. Set
+  `STYLA_DB_PATH` to change it.
+- **Supabase** - set `SUPABASE_URL` and `SUPABASE_KEY` (service role key) and
+  run `supabase/schema.sql` in the Supabase SQL editor once. The API then uses
+  PostgREST automatically.
 
 ## Author
 

@@ -19,6 +19,10 @@ venv/
 !.env.example
 *.key
 
+# Local database
+*.db
+*.db-journal
+
 # Notebooks / OS
 .ipynb_checkpoints/
 .DS_Store

@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import random
-from typing import Any, Sequence
+from typing import Any, Iterator, Sequence
 
 from styla.agents.base import AgentBase
 from styla.memory import SessionMemory
 from styla.models import UserProfile, WardrobeItem
 from styla.ranking.heuristics import score_outfit
+
+# Hard cap so a large wardrobe can't explode the search space.
+MAX_CANDIDATES = 500
+
+# How many alternatives per category are mixed into the combinations.
+MAX_OUTERS = 2
+MAX_SHOES = 3
+MAX_ACCESSORIES = 2
 
 
 class OutfitAgent(AgentBase):
@@ -32,6 +40,35 @@ class OutfitAgent(AgentBase):
             rng=self._rng,
         )
 
+    def iter_combinations(self, wardrobe: Sequence[WardrobeItem]) -> Iterator[list[WardrobeItem]]:
+        """Yield outfit combinations covering every category.
+
+        Unlike the notebook version (which only ever used the first outer,
+        shoe and accessory), this mixes several alternatives per category,
+        includes shoes for one-piece outfits, and skips empty categories.
+        """
+        tops = [i for i in wardrobe if i.category in ("top", "onepiece")]
+        bottoms = [i for i in wardrobe if i.category == "bottom"]
+        outers = [i for i in wardrobe if i.category == "outer"]
+        shoes = [i for i in wardrobe if i.category == "shoes"]
+        accessories = [i for i in wardrobe if i.category == "accessory"]
+
+        for top in tops:
+            if top.category == "onepiece":
+                for shoe in shoes[:MAX_SHOES] or [None]:
+                    for accessory in accessories[:MAX_ACCESSORIES] or [None]:
+                        yield [i for i in (top, shoe, accessory) if i is not None]
+                continue
+            for bottom in bottoms or [None]:
+                for outer in outers[:MAX_OUTERS] or [None]:
+                    for shoe in shoes[:MAX_SHOES] or [None]:
+                        for accessory in accessories[:MAX_ACCESSORIES] or [None]:
+                            yield [
+                                i
+                                for i in (top, bottom, outer, shoe, accessory)
+                                if i is not None
+                            ]
+
     def run(
         self,
         user_profile: UserProfile,
@@ -43,37 +80,25 @@ class OutfitAgent(AgentBase):
         """Build combinations and keep the best ones.
 
         ``trend_ctx`` is accepted for interface parity with the notebook; the
-        Phase 1 LLM agent will use it.
+        LLM evaluator downstream uses it.
         """
         self.log("Generating outfit candidates")
-        wardrobe = user_profile.wardrobe
-        tops = [i for i in wardrobe if i.category in ("top", "onepiece")]
-        bottoms = [i for i in wardrobe if i.category == "bottom"]
-        outers = [i for i in wardrobe if i.category == "outer"]
-        shoes = [i for i in wardrobe if i.category == "shoes"]
-        accessories = [i for i in wardrobe if i.category == "accessory"]
-
         scoring = {
             "preferred_colors": color_ctx["colors"],
             "season_tags": weather_ctx["season_tags"],
             "goal_formality": event_ctx["goal_formality"],
         }
 
+        seen: set[tuple[str, ...]] = set()
         candidates: list[dict[str, Any]] = []
-        for top in tops:
-            if top.category == "onepiece":
-                items = [top] + ([accessories[0]] if accessories else [])
-                candidates.append({"items": items, "score": self._score(items, **scoring)})
+        for items in self.iter_combinations(user_profile.wardrobe):
+            key = tuple(item.id for item in items)
+            if key in seen:
                 continue
-            for bottom in bottoms or [None]:
-                items = [item for item in (top, bottom) if item is not None]
-                if outers:
-                    items.append(outers[0])
-                if shoes:
-                    items.append(shoes[0])
-                if accessories:
-                    items.append(accessories[0])
-                candidates.append({"items": items, "score": self._score(items, **scoring)})
+            seen.add(key)
+            candidates.append({"items": items, "score": self._score(items, **scoring)})
+            if len(candidates) >= MAX_CANDIDATES:
+                break
 
         candidates.sort(key=lambda c: c["score"], reverse=True)
         results = [

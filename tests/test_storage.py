@@ -1,0 +1,75 @@
+from styla.models import WardrobeItem
+from styla.storage.sqlite import SQLiteStorage
+
+
+def test_user_and_wardrobe_roundtrip(tmp_path):
+    storage = SQLiteStorage(tmp_path / "s.db")
+
+    profile = storage.get_or_create_user("u1")
+    assert profile.wardrobe == []
+
+    stored = storage.add_wardrobe_item(
+        "u1", WardrobeItem("", "Jeans", "bottom", "blue", ["all"], 1)
+    )
+    assert stored.id, "storage should generate an id"
+
+    profile = storage.get_or_create_user("u1")
+    assert [item.id for item in profile.wardrobe] == [stored.id]
+    assert profile.wardrobe[0].season_tags == ["all"]
+
+    assert storage.delete_wardrobe_item("u1", stored.id) is True
+    assert storage.delete_wardrobe_item("u1", stored.id) is False
+    assert storage.list_wardrobe("u1") == []
+
+
+def test_preferences_update(tmp_path):
+    storage = SQLiteStorage(tmp_path / "s.db")
+    storage.get_or_create_user("u1")
+
+    profile = storage.update_user_preferences(
+        "u1", preferred_colors=["blue"], body_shape="apple"
+    )
+    assert profile.preferred_colors == ["blue"]
+    assert profile.body_shape == "apple"
+
+    # partial update keeps existing values
+    profile = storage.update_user_preferences("u1", disliked_items=["neon"])
+    assert profile.preferred_colors == ["blue"]
+    assert profile.disliked_items == ["neon"]
+
+
+def test_outfit_and_feedback(tmp_path):
+    storage = SQLiteStorage(tmp_path / "s.db")
+    storage.get_or_create_user("u1")
+
+    outfit_id = storage.save_outfit(
+        "u1",
+        event_type="casual",
+        temp_c=28,
+        candidates=[{"desc": "White tee"}],
+        evaluation={"winner": "White tee"},
+    )
+    history = storage.list_history("u1")
+    assert history[0]["outfit_id"] == outfit_id
+    assert history[0]["candidates"] == [{"desc": "White tee"}]
+
+    feedback_id = storage.save_feedback("u1", outfit_id, 1, "nice")
+    assert feedback_id > 0
+
+    try:
+        storage.save_feedback("u1", 9999, 1)
+    except KeyError:
+        pass
+    else:  # pragma: no cover
+        raise AssertionError("expected KeyError for unknown outfit")
+
+
+def test_data_survives_reconnect(tmp_path):
+    path = tmp_path / "s.db"
+    first = SQLiteStorage(path)
+    first.get_or_create_user("u1")
+    first.add_wardrobe_item("u1", WardrobeItem("x1", "Coat", "outer", "black", ["winter"], 4))
+    first.close()
+
+    second = SQLiteStorage(path)
+    assert [item.label for item in second.list_wardrobe("u1")] == ["Coat"]
