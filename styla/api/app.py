@@ -39,13 +39,11 @@ from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
 from styla.storage import Storage, build_storage
 from styla.tools.llm import LLMClient
-from styla.uploads import save_upload
+from styla.uploads import MAX_IMAGE_BYTES, save_upload
 
 logger = logging.getLogger("STYLA.api")
 
 DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
-
-MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 

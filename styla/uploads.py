@@ -16,6 +16,10 @@ EXTENSIONS = {
     "image/gif": ".gif",
 }
 
+MIME_BY_EXTENSION = {extension: mime for mime, extension in EXTENSIONS.items()}
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
 
 def save_upload(data: bytes, content_type: str, directory: str | Path) -> str:
     """Write image bytes under a generated name and return that name."""

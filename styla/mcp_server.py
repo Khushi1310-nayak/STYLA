@@ -1,7 +1,8 @@
 """STYLA MCP server.
 
-Exposes the stylist as MCP tools over stdio, so any MCP host (Hermes Agent,
-Claude Desktop, ...) can style outfits and manage wardrobes.
+Exposes the full stylist as MCP tools over stdio, so any MCP host (Hermes
+Agent, Claude Desktop, ...) can style outfits, manage wardrobes, scan
+clothing photos and leave feedback.
 
 Run from the repository root:
 
@@ -39,7 +40,11 @@ def style_outfit(
     temp_c: float = 22,
     location: str | None = None,
 ) -> dict:
-    """Generate ranked outfit recommendations and save them to history."""
+    """Generate ranked outfit recommendations and save them to history.
+
+    event_type: casual, smart-casual, business, date, party, formal.
+    Pass location (e.g. "Mumbai") to use live weather instead of temp_c.
+    """
     return tools().style_outfit(
         user_id, event_type=event_type, temp_c=temp_c, location=location
     )
@@ -55,7 +60,10 @@ def add_wardrobe_item(
     formality: int = 1,
     image_path: str | None = None,
 ) -> dict:
-    """Add a clothing item (category: top/bottom/outer/onepiece/shoes/accessory)."""
+    """Add a clothing item (category: top/bottom/outer/onepiece/shoes/accessory).
+
+    formality is 1 (casual) to 5 (formal); season_tags like ["summer", "all"].
+    """
     return tools().add_wardrobe_item(
         user_id, label, category, color, season_tags, formality, image_path
     )
@@ -65,6 +73,38 @@ def add_wardrobe_item(
 def list_wardrobe(user_id: str) -> list[dict]:
     """List a user's wardrobe items."""
     return tools().list_wardrobe(user_id)
+
+
+@mcp.tool()
+def remove_wardrobe_item(user_id: str, item_id: str) -> dict:
+    """Remove one item from a user's wardrobe by its id."""
+    return tools().remove_wardrobe_item(user_id, item_id)
+
+
+@mcp.tool()
+def scan_wardrobe_photo(user_id: str, image_path: str) -> dict:
+    """Tag a clothing photo with the vision model and store it.
+
+    Returns a draft (label, category, color, season_tags, formality,
+    confidence, image_path). Confirm it with add_wardrobe_item.
+    """
+    return tools().scan_wardrobe_photo(user_id, image_path)
+
+
+@mcp.tool()
+def update_profile(
+    user_id: str,
+    preferred_colors: list[str] | None = None,
+    disliked_items: list[str] | None = None,
+    body_shape: str | None = None,
+) -> dict:
+    """Update a user's style profile (colors they love/avoid, body shape)."""
+    return tools().update_profile(
+        user_id,
+        preferred_colors=preferred_colors,
+        disliked_items=disliked_items,
+        body_shape=body_shape,
+    )
 
 
 @mcp.tool()

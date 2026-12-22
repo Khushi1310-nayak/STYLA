@@ -25,6 +25,9 @@ styla/
 ├── .env.example                # copy to .env and add your provider keys
 ├── supabase/
 │   └── schema.sql              # Postgres tables for the Supabase backend
+├── skills/
+│   └── styla-fashion-stylist/
+│       └── SKILL.md            # agent skill package for skill marketplaces
 ├── scripts/
 │   ├── check_providers.py      # one tiny call per configured LLM provider
 │   ├── check_vision.py         # tag a photo from the command line
@@ -174,7 +177,8 @@ current model is text-only. CLI check: `python scripts/check_vision.py photo.jpg
 ## MCP server (optional)
 
 `styla/mcp_server.py` exposes STYLA as MCP tools over stdio - `style_outfit`,
-`add_wardrobe_item`, `list_wardrobe`, `outfit_history` and `rate_outfit` - so
+`add_wardrobe_item`, `list_wardrobe`, `remove_wardrobe_item`,
+`scan_wardrobe_photo`, `update_profile`, `outfit_history` and `rate_outfit` - so
 any MCP host (Hermes Agent, Claude Desktop, ...) can act as a conversational
 front-end while STYLA stays the brain.
 

@@ -7,43 +7,27 @@ MCP runtime.
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
+from styla.agents.wardrobe_vision import WardrobeVisionAgent
+from styla.config import get_env
 from styla.memory import SessionMemory
 from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
 from styla.storage import Storage
 from styla.tools.llm import LLMClient
+from styla.uploads import MAX_IMAGE_BYTES, MIME_BY_EXTENSION, save_upload
 
 
 class StylaTools:
+    """Every STYLA capability, callable without the MCP runtime."""
+
     def __init__(self, storage: Storage, llm: LLMClient | None = None):
         self.storage = storage
         self.llm = llm
 
-    def style_outfit(
-        self,
-        user_id: str,
-        event_type: str = "casual",
-        temp_c: float = 22,
-        location: str | None = None,
-    ) -> dict[str, Any]:
-        profile = self.storage.get_or_create_user(user_id)
-        if not profile.wardrobe:
-            return {"error": "Wardrobe is empty - add items with add_wardrobe_item first."}
-        memory = SessionMemory()
-        memory.register_profile(profile)
-        result = StylaOrchestrator(memory=memory, llm=self.llm).generate_outfits(
-            user_id, event_type=event_type, temp_c=temp_c, location=location
-        )
-        outfit_id = self.storage.save_outfit(
-            user_id,
-            event_type=event_type,
-            temp_c=result["weather"]["temp_c"],
-            candidates=result["final_recommendations"],
-            evaluation=result["evaluation"],
-        )
-        return {"outfit_id": outfit_id, **result}
+    # -- wardrobe --------------------------------------------------------
 
     def add_wardrobe_item(
         self,
@@ -71,6 +55,88 @@ class StylaTools:
 
     def list_wardrobe(self, user_id: str) -> list[dict[str, Any]]:
         return [asdict(item) for item in self.storage.list_wardrobe(user_id)]
+
+    def remove_wardrobe_item(self, user_id: str, item_id: str) -> dict[str, Any]:
+        if self.storage.delete_wardrobe_item(user_id, item_id):
+            return {"deleted": item_id}
+        return {"error": f"Wardrobe item not found: {item_id}"}
+
+    def scan_wardrobe_photo(
+        self, user_id: str, image_path: str, uploads_dir: str | None = None
+    ) -> dict[str, Any]:
+        """Tag a clothing photo and store it; returns a draft to confirm."""
+        path = Path(image_path)
+        if not path.is_file():
+            return {"error": f"Image not found: {image_path}"}
+        mime_type = MIME_BY_EXTENSION.get(path.suffix.lower())
+        if not mime_type:
+            return {"error": f"Unsupported image type: {path.suffix}"}
+        data = path.read_bytes()
+        if len(data) > MAX_IMAGE_BYTES:
+            return {"error": "Image too large (max 10 MB)"}
+
+        profile = self.storage.get_or_create_user(user_id)
+        directory = Path(uploads_dir or get_env("UPLOADS_DIR", "uploads"))
+        filename = save_upload(data, mime_type, directory)
+
+        memory = SessionMemory()
+        memory.register_profile(profile)
+        agent = WardrobeVisionAgent("WardrobeVisionAgent", memory, llm=self.llm)
+        try:
+            draft = agent.run(data, mime_type=mime_type)
+        except Exception as exc:
+            (directory / filename).unlink(missing_ok=True)
+            return {"error": f"Vision tagging unavailable: {exc}"}
+        return {**draft, "image_path": filename}
+
+    # -- profile ---------------------------------------------------------
+
+    def update_profile(
+        self,
+        user_id: str,
+        preferred_colors: list[str] | None = None,
+        disliked_items: list[str] | None = None,
+        body_shape: str | None = None,
+    ) -> dict[str, Any]:
+        profile = self.storage.update_user_preferences(
+            user_id,
+            preferred_colors=preferred_colors,
+            disliked_items=disliked_items,
+            body_shape=body_shape,
+        )
+        return {
+            "user_id": profile.user_id,
+            "preferred_colors": profile.preferred_colors,
+            "disliked_items": profile.disliked_items,
+            "body_shape": profile.body_shape,
+            "wardrobe_size": len(profile.wardrobe),
+        }
+
+    # -- styling & history ----------------------------------------------
+
+    def style_outfit(
+        self,
+        user_id: str,
+        event_type: str = "casual",
+        temp_c: float = 22,
+        location: str | None = None,
+    ) -> dict[str, Any]:
+        profile = self.storage.get_or_create_user(user_id)
+        if not profile.wardrobe:
+            return {"error": "Wardrobe is empty - add items with add_wardrobe_item first."}
+        memory = SessionMemory()
+        memory.register_profile(profile)
+        result = StylaOrchestrator(memory=memory, llm=self.llm).generate_outfits(
+            user_id, event_type=event_type, temp_c=temp_c, location=location
+        )
+        outfit_id = self.storage.save_outfit(
+            user_id,
+            event_type=event_type,
+            temp_c=result["weather"]["temp_c"],
+            candidates=result["final_recommendations"],
+            evaluation=result["evaluation"],
+        )
+        return {"outfit_id": outfit_id, **result}
 
     def outfit_history(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
         return self.storage.list_history(user_id, limit=limit)
