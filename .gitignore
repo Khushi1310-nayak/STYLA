@@ -26,6 +26,9 @@ venv/
 # Uploaded wardrobe photos
 uploads/
 
+# Build artifacts
+dist/
+
 # Notebooks / OS
 .ipynb_checkpoints/
 .DS_Store
