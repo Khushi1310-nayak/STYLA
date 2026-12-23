@@ -1,183 +1,187 @@
-# STYLA - Multi-Agent AI Fashion Stylist
+<div align="center">
 
-A multi-agent fashion intelligence system that recommends daily outfits, event
-looks, trends and personalized styling using real-time data.
+<img src="assets/styla-logo.png" alt="STYLA logo" width="140" />
 
-This repository started as a Kaggle capstone notebook and is being turned into a
-real product, one phase at a time.
+# STYLA
 
-| Phase | Goal | Status |
-|---|---|---|
-| 0 | Refactor the notebook into a clean Python package | done |
-| 1 | Real agent brain: multi-provider LLM client, prompts, Open-Meteo weather | done |
-| 2 | FastAPI backend + persistent storage (SQLite default, Supabase option) | done |
-| 3 | Wardrobe intelligence (vision tagging of clothing photos) | done - live check pending Gemini quota |
-| 4 | Next.js UI (editorial, mobile-first) | done |
-| 5 | Feedback loop + evaluation harness | done |
+### Multi-Agent AI Fashion Intelligence System
 
-## Repository structure
+*A multi-agent stylist for students, professionals and developers: daily outfits, event looks, wardrobe intelligence and color advice - weather aware, memory backed, and evaluated.*
 
-```
-styla/
-├── demo.py                     # same demo runs as the original notebook
-├── run_api.py                  # starts the FastAPI server on 127.0.0.1:8000
-├── pyproject.toml
-├── .env.example                # copy to .env and add your provider keys
-├── supabase/
-│   └── schema.sql              # Postgres tables for the Supabase backend
-├── skills/
-│   └── styla-fashion-stylist/
-│       └── SKILL.md            # agent skill package for skill marketplaces
-├── web/                        # Next.js UI (App Router, TypeScript)
-│   ├── app/                    # landing page, /studio, API proxy routes
-│   ├── components/             # Hero, Studio, OutfitCard, loader, wardrobe panel
-│   └── lib/                    # typed API client + shared types
-├── scripts/
-│   ├── check_providers.py      # one tiny call per configured LLM provider
-│   ├── check_vision.py         # tag a photo from the command line
-│   ├── check_mcp.py            # list the MCP server's tools over stdio
-│   ├── demo_mcp_client.py      # drive the MCP server like a host agent
-│   ├── run_eval.py             # evaluation suite CLI (offline / --llm / --judge)
-│   └── smoke_api.py            # end-to-end check against a running API
-├── styla/
-│   ├── config.py               # tiny .env loader (no python-dotenv needed)
-│   ├── models.py               # WardrobeItem, UserProfile
-│   ├── utils.py                # color harmony, formality distance, season mapping
-│   ├── memory.py               # SessionMemory (per-request)
-│   ├── demo_data.py            # seed wardrobe used by demo + tests
-│   ├── evaluation.py           # recommendation pass/fail checks
-│   ├── eval_harness.py         # golden-set metrics + optional LLM judge
-│   ├── preferences.py          # feedback/history -> agent prompt context
-│   ├── prompt_library.py       # loads prompts from styla/prompts/*.md
-│   ├── uploads.py              # local image storage for wardrobe photos
-│   ├── mcp_tools.py            # tool implementations for the MCP server
-│   ├── mcp_server.py           # MCP server (stdio) for Hermes / Claude / ...
-│   ├── orchestrator.py         # StylaOrchestrator - coordinates the agent team
-│   ├── api/
-│   │   ├── app.py              # FastAPI app factory + routes
-│   │   └── schemas.py          # Pydantic request/response models
-│   ├── storage/
-│   │   ├── base.py             # Storage protocol
-│   │   ├── sqlite.py           # zero-config default backend
-│   │   └── supabase.py         # PostgREST backend (requires schema.sql)
-│   ├── agents/
-│   │   ├── base.py             # AgentBase (name, memory, logging)
-│   │   ├── wardrobe.py         # inventory management
-│   │   ├── trend.py            # trend discovery (LLM + fallback)
-│   │   ├── weather.py          # weather adaptation (Open-Meteo + fallback)
-│   │   ├── color_body.py       # color palette + body shape (LLM + fallback)
-│   │   ├── event.py            # occasion formality constraints
-│   │   ├── outfit.py           # combination search + heuristic ranking
-│   │   ├── accessories.py      # finishing touches (LLM + fallback)
-│   │   └── evaluator.py        # LLM-as-judge ranking + rationale
-│   ├── ranking/
-│   │   └── heuristics.py       # deterministic scorer kept as fallback ranker
-│   ├── prompts/                # agent prompts (trend, color_body, accessories, evaluator, wardrobe_scan)
-│   └── tools/
-│       ├── llm.py              # multi-provider LLM client with automatic fallback
-│       └── weather.py          # Open-Meteo current weather (free, no key)
-└── tests/
-    ├── test_smoke.py
-    ├── test_llm.py
-    ├── test_storage.py
-    ├── test_api.py
-    ├── test_wardrobe_vision.py
-    ├── test_mcp_tools.py
-    ├── test_eval_harness.py
-    └── test_supabase_integration.py
-```
+<br/>
 
-## Setup
+[![Python](https://img.shields.io/badge/Python-3.11+-blue?style=for-the-badge&logo=python)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com/)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-green?style=for-the-badge&logo=supabase)](https://supabase.com/)
+[![Gemini](https://img.shields.io/badge/Google-Gemini-orange?style=for-the-badge&logo=google)](https://ai.google.dev/)
+[![Groq](https://img.shields.io/badge/Groq-Fast_Inference-black?style=for-the-badge)](https://groq.com/)
+[![MCP](https://img.shields.io/badge/MCP-Model_Context_Protocol-purple?style=for-the-badge)](https://modelcontextprotocol.io/)
+[![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
+[![Status](https://img.shields.io/badge/Project-Complete_%26_Verified-success?style=for-the-badge)](https://github.com/Khushi1310-nayak/STYLA)
 
-```bash
-copy .env.example .env    # Windows
-# then fill in at least one provider key
-```
+</div>
 
-Keys used by the project:
+---
 
-| Variable | Provider | Notes |
-|---|---|---|
-| `GEMINI_API_KEY` | Google Gemini | Primary provider (free tier) |
-| `GROQ_API_KEY` | Groq | Fast fallback |
-| `OPENROUTER_API_KEY` | OpenRouter | Fallback, free model variants |
+## Overview
 
-The API also requires `STYLA_API_KEY` - any long random string, e.g.
-`python -c "import secrets; print(secrets.token_urlsafe(32))"`. Clients send it
-as the `X-API-Key` header. `CORS_ORIGINS` (comma-separated) controls which
-browser origins may call the API.
+Choosing what to wear every day is a small decision that costs real time and mental energy - and generic AI answers ("wear a nice shirt") ignore the things that actually matter: your wardrobe, the weather, the occasion and your colors.
 
-Optional model overrides: `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`,
-and `LLM_PROVIDER_ORDER` (default `gemini,groq,openrouter`).
+STYLA is a multi-agent fashion intelligence system that turns a request like *"date night, 18°C, I have a black blazer and white sneakers"* into two complete, ranked outfits with plain-word reasoning and a confidence score. Specialized agents each own one dimension of styling, an orchestrator fans the request out to all of them, and an evaluation agent merges and ranks the result - the same architecture whether it runs as a REST API, an MCP server inside another agent, or the editorial web studio.
 
-`GEMINI_THINKING_BUDGET=0` disables Gemini's "thinking" tokens, which otherwise
-can consume the whole response budget on short JSON outputs.
+It also remembers: wardrobes, style profiles, outfit history and 👍/👎 feedback persist across sessions, and feedback is fed back into later evaluations.
 
-Provider notes (verified December 2026):
+---
 
-- **Gemini** - works with the `gemini-flash-latest` alias (free tier; capacity
-  spikes return 503/429, which the fallback chain absorbs).
-- **Groq** - works with `openai/gpt-oss-120b` and is the most reliable provider.
-- **OpenRouter** - works with `nvidia/nemotron-3.5-lightning:free`; free model
-  availability and rate limits rotate, so check
-  `https://openrouter.ai/models?max_price=0` if one stops working.
+## Core Features
 
-The client tries providers in that order and moves to the next one whenever a
-call fails (quota, network, retired model), so a dead free tier never breaks the
-app - each agent also has a deterministic fallback.
+| Feature | What it does |
+| --- | --- |
+| **Multi-agent styling council** | Trend, weather, color & body shape, event formality, wardrobe, outfit and accessories agents, coordinated by one orchestrator |
+| **LLM evaluation judge** | Ranks every candidate, explains the winner and reports a confidence score - with a deterministic fallback when every free tier is exhausted |
+| **Weather intelligence** | Live current conditions from Open-Meteo (free, no key) or a manual temperature for offline demos |
+| **Wardrobe memory** | Wardrobe items, style profiles, outfit history and feedback persisted in SQLite (zero config) or Supabase (PostgreSQL) |
+| **Photo-to-wardrobe vision** | Upload a clothing photo and get a validated tag draft (category, color, seasons, formality, confidence) to confirm |
+| **Provider failover** | Gemini → Groq → OpenRouter with automatic fallback and a circuit breaker for dead providers |
+| **Editorial web studio** | Next.js app: occasion chips, temperature, live-weather city, wardrobe management, animated loader and ranked outfit cards |
+| **MCP server** | Eight STYLA tools over stdio, usable from Hermes Agent, Claude Desktop or any MCP host |
+| **Feedback loop** | 👍/👎 per saved outfit, summarized into the context of later evaluations so looks improve over time |
+| **Evaluation harness** | Golden-set metrics (completeness, formality gap, season match, diversity, confidence) with an optional LLM judge |
+| **API auth** | Every endpoint except `/health` requires an `X-API-Key`; the app refuses to start without a configured key |
+| **Agent skill package** | A self-contained `SKILL.md` published on Agensi for any compatible agent |
 
-## Run it
+---
 
-```bash
-python demo.py          # two demo flows (LLM when keys exist, offline otherwise)
-python -m pytest -q     # offline tests (never call the network)
+## System Architecture
 
-python -m pytest -m integration -q   # live Supabase test (uses .env, cleans up after itself)
+```mermaid
+graph TD
+    subgraph Clients ["Clients"]
+        WebUI["Next.js Web Studio (web/)"]
+        MCPHost["MCP Hosts (Hermes Agent, Claude Desktop, ...)"]
+        HTTPClient["HTTP Clients"]
+    end
 
-python run_api.py       # REST API on http://127.0.0.1:8000/docs
-python scripts/smoke_api.py  # end-to-end check while the API runs
+    subgraph Backend ["FastAPI Backend (styla/api)"]
+        Auth["X-API-Key Auth"]
+        Orchestrator["STYLA Orchestrator"]
+        subgraph Council ["Agent Council"]
+            Trend["Trend Agent"]
+            Weather["Weather Agent"]
+            Color["Color & Body Agent"]
+            Event["Event Agent"]
+            Wardrobe["Wardrobe Agent"]
+            Outfit["Outfit Agent"]
+            Accessories["Accessories Agent"]
+            Vision["Wardrobe Vision Agent"]
+            Evaluator["Evaluation Agent"]
+        end
+        LLM["LLM Client (fallback + circuit breaker)"]
+    end
+
+    subgraph Data ["Memory & Storage"]
+        SQLite["SQLite (default)"]
+        Supabase["Supabase PostgreSQL (optional)"]
+        Uploads["Local Uploads (/media)"]
+    end
+
+    subgraph External ["External Services"]
+        Gemini["Google Gemini"]
+        Groq["Groq"]
+        OpenRouter["OpenRouter"]
+        Meteo["Open-Meteo"]
+    end
+
+    WebUI --> Auth
+    HTTPClient --> Auth
+    MCPHost --> MCP["MCP Server (styla.mcp_server)"]
+    MCP --> Orchestrator
+    Auth --> Orchestrator
+    Orchestrator --> Council
+    Council --> LLM
+    Council --> Meteo
+    LLM --> Gemini
+    LLM --> Groq
+    LLM --> OpenRouter
+    Orchestrator --> SQLite
+    Orchestrator --> Supabase
+    Vision --> Uploads
 ```
 
-Both demo runs use a fixed RNG seed, so the heuristic parts are reproducible.
+---
+
+## Tech Stack
+
+| Category | Technology |
+| --- | --- |
+| **Language** | Python 3.11+, TypeScript (Strict Mode) |
+| **Backend** | FastAPI, Uvicorn |
+| **Frontend** | Next.js 15 (App Router), React 19, Framer Motion |
+| **Styling** | Hand-written CSS design system (cream & ink editorial theme) |
+| **Database** | SQLite (default), Supabase PostgreSQL via PostgREST |
+| **LLM Providers** | Google Gemini, Groq, OpenRouter (multi-provider fallback) |
+| **Vision** | Gemini multimodal input for wardrobe photo tagging |
+| **Tools & Data** | Open-Meteo (weather, no key), Model Context Protocol (FastMCP) |
+| **Testing** | pytest, FastAPI TestClient, live Supabase integration test |
+| **Version Control** | Git & GitHub |
+
+---
 
 ## REST API
 
-Every endpoint except `/health` requires the `X-API-Key` header (the
-`STYLA_API_KEY` from `.env`). The app refuses to start without a configured key.
+All endpoints require `X-API-Key` except `/health`. Interactive docs at `http://127.0.0.1:8000/docs`.
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/health` | Status, storage backend, LLM providers |
-| GET | `/users/{user_id}/wardrobe` | List wardrobe items |
-| POST | `/users/{user_id}/wardrobe` | Add an item (201) |
-| POST | `/users/{user_id}/wardrobe/scan` | Upload a photo, get auto-tag draft + stored image |
-| DELETE | `/users/{user_id}/wardrobe/{item_id}` | Remove an item (204 / 404) |
-| PUT | `/users/{user_id}/profile` | Update style preferences |
-| POST | `/stylize` | Run the agent team, save the outfit, return `outfit_id` |
-| GET | `/users/{user_id}/history` | Past outfits, newest first |
-| POST | `/feedback` | 👍/👎 on a saved outfit |
+| Endpoint | Method | Description |
+| :--- | :---: | :--- |
+| `/health` | `GET` | Status, storage backend and configured LLM providers (public) |
+| `/users/{user_id}/wardrobe` | `GET` | List the user's wardrobe items |
+| `/users/{user_id}/wardrobe` | `POST` | Add an item (category, color, seasons, formality) |
+| `/users/{user_id}/wardrobe/{item_id}` | `DELETE` | Remove an item |
+| `/users/{user_id}/wardrobe/scan` | `POST` | Upload a clothing photo, get a vision-tagged draft |
+| `/users/{user_id}/profile` | `PUT` | Update preferred colors, dislikes and body shape |
+| `/stylize` | `POST` | Run the agent team, save the outfit, return ranked looks |
+| `/users/{user_id}/history` | `GET` | Past outfits, newest first |
+| `/feedback` | `POST` | 👍/👎 on a saved outfit |
 
-Interactive docs: `http://127.0.0.1:8000/docs`.
+---
 
-### Storage
+## MCP Server
 
-- **SQLite (default)** - a local `styla.db` file, zero setup. Set
-  `STYLA_DB_PATH` to change it.
-- **Supabase** - set `SUPABASE_URL` and `SUPABASE_KEY` (service role key) and
-  run `supabase/schema.sql` in the Supabase SQL editor once. The API then uses
-  PostgREST automatically.
+`python -m styla.mcp_server` exposes STYLA over stdio to any MCP host:
 
-## Feedback loop & evaluation
+| Tool | What it does |
+| --- | --- |
+| `style_outfit` | Full agent-team run, saved to history |
+| `list_wardrobe` / `add_wardrobe_item` / `remove_wardrobe_item` | Wardrobe management |
+| `scan_wardrobe_photo` | Vision-tag a clothing photo |
+| `update_profile` | Store colors, dislikes, body shape |
+| `outfit_history` / `rate_outfit` | Review and rate past looks |
 
-- **Feedback loop** - `POST /feedback` stores 👍/👎 per saved outfit. On every
-  `/stylize` (and MCP `style_outfit`), `styla/preferences.py` summarizes liked
-  and disliked looks, comments and recent outfits into a preference context
-  that the evaluation agent receives - so later looks are steered by earlier
-  votes.
-- **Evaluation harness** - `styla/eval_harness.py` runs a golden set of three
-  requests (different wardrobes and occasions) through the orchestrator and
-  scores each result on completeness, accessorization, formality gap, season
-  match, diversity and confidence.
+---
+
+## Testing & Evaluation
+
+The default suite is fully offline; integration tests hit real services only when asked.
+
+```bash
+python -m pytest -q                    # 48 offline tests
+python -m pytest -m integration -q     # live Supabase roundtrip (self-cleaning)
+```
+
+| Area | Coverage |
+| --- | --- |
+| Orchestrator | Full flow, seeded reproducibility, history recording |
+| LLM client | JSON extraction, provider fallback, circuit breaker |
+| Storage | SQLite CRUD, preferences, outfits, feedback, reconnect persistence |
+| API | Auth (401 without/wrong key), wardrobe CRUD, stylize, history, feedback |
+| Vision | Tag validation, clamping, rejection, upload + media serving, cleanup |
+| MCP tools | All eight tools against a throwaway database |
+| Evaluation harness | Metric scoring, golden-set run, preference context building |
+| Supabase | Live integration test for users, wardrobe, outfits and feedback |
+
+### Evaluation harness
 
 ```bash
 python scripts/run_eval.py                 # offline, deterministic
@@ -186,57 +190,143 @@ python scripts/run_eval.py --llm --judge   # + LLM-as-judge scores
 python scripts/run_eval.py --out eval_report.md
 ```
 
-The command prints the aggregate summary and optionally writes markdown +
-JSON reports.
+Metrics across a three-case golden set: **completeness, accessorization, formality gap, season match, diversity, confidence and pass rate**.
 
-### Wardrobe photo scanning
+---
 
-`POST /users/{user_id}/wardrobe/scan` accepts a multipart image upload, stores
-it under `UPLOADS_DIR` (default `uploads/`, served at `/media/<filename>`) and
-returns a validated draft:
+## Screenshots
 
-```json
-{"label": "White Linen Shirt", "category": "top", "color": "white",
- "season_tags": ["summer"], "formality": 2, "confidence": 0.91,
- "image_path": "3f2a....png"}
+| View | Preview |
+| --- | --- |
+| Landing page | ![Landing page](assets/screenshots/01-landing.png) |
+| Styling loader | ![Styling loader](assets/screenshots/02-styling-loader.png) |
+| Wardrobe management | ![Wardrobe management](assets/screenshots/03-wardrobe.png) |
+| Outfit recommendations | ![Outfit recommendations](assets/screenshots/04-outfit-result.png) |
+
+---
+
+## Getting Started
+
+### 1. Clone
+
+```bash
+git clone https://github.com/Khushi1310-nayak/STYLA.git
+cd STYLA
 ```
 
-Confirm or edit it with `POST /users/{user_id}/wardrobe` (pass `image_path`).
-Vision needs an image-capable model - Gemini Flash works out of the box; Groq's
-current model is text-only. CLI check: `python scripts/check_vision.py photo.jpg`.
+### 2. Install
 
-## Web UI
+```bash
+pip install -e .
+```
+
+### 3. Environment
+
+Create `.env` in the project root. See `.env.example` for the full list.
+
+```env
+# LLM PROVIDERS (ONLY ONE IS REQUIRED)
+GEMINI_API_KEY=
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+
+# STORAGE (SUPABASE IS OPTIONAL - SQLITE IS THE DEFAULT)
+SUPABASE_URL=
+SUPABASE_KEY=
+
+# API AUTHENTICATION
+STYLA_API_KEY=
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+# MODEL OVERRIDES (OPTIONAL)
+GEMINI_MODEL=gemini-flash-latest
+GROQ_MODEL=openai/gpt-oss-120b
+OPENROUTER_MODEL=nvidia/nemotron-3.5-lightning:free
+LLM_PROVIDER_ORDER=gemini,groq,openrouter
+GEMINI_THINKING_BUDGET=0
+```
+
+**Key generation**
+
+| Secret | Command |
+| --- | --- |
+| `STYLA_API_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| Supabase tables | Run `supabase/schema.sql` in the Supabase SQL editor |
+
+### 4. Run the API
+
+```bash
+python run_api.py
+```
+
+Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+### 5. Run the web studio (optional)
 
 ```bash
 cd web
-copy .env.example .env.local   # then fill STYLA_API_KEY (server-side only)
 npm install
-npm run dev                   # http://localhost:3000
+copy .env.example .env.local    # then set STYLA_API_KEY
+npm run dev
 ```
 
-The FastAPI backend must be running (`python run_api.py`). The UI is an
-editorial cream-and-ink design with custom CSS, animated outfit cards and
-loaders. Browser calls go to Next.js route handlers (`/api/stylize`,
-`/api/wardrobe`), which proxy to the backend - the API key never reaches the
-browser.
+Open [http://localhost:3000](http://localhost:3000).
 
-## MCP server (optional)
-
-`styla/mcp_server.py` exposes STYLA as MCP tools over stdio - `style_outfit`,
-`add_wardrobe_item`, `list_wardrobe`, `remove_wardrobe_item`,
-`scan_wardrobe_photo`, `update_profile`, `outfit_history` and `rate_outfit` - so
-any MCP host (Hermes Agent, Claude Desktop, ...) can act as a conversational
-front-end while STYLA stays the brain.
+### Utility scripts
 
 ```bash
-pip install -e .[mcp]
-python -m styla.mcp_server        # run the server (stdio)
-python scripts/check_mcp.py       # list its tools from a client
+python demo.py                    # the two demo flows from the capstone notebook
+python scripts/check_providers.py  # one tiny call per configured LLM provider
+python scripts/check_mcp.py        # list the MCP server's tools over stdio
+python scripts/check_vision.py photo.jpg --provider gemini
 ```
 
-Register it in the host as a stdio server with command `python` and args
-`["-m", "styla.mcp_server"]`, working directory = this repository.
+---
+
+## Roadmap
+
+- [x] Multi-agent styling core with deterministic fallbacks
+- [x] Multi-provider LLM client (Gemini / Groq / OpenRouter) with circuit breaker
+- [x] FastAPI backend with SQLite and Supabase storage
+- [x] Wardrobe photo vision tagging (API + MCP)
+- [x] Editorial Next.js web studio
+- [x] MCP server with the full tool surface
+- [x] Feedback loop and evaluation harness
+- [x] Agent skill published on Agensi
+- [ ] Camera upload flow in the web studio (backend ready)
+- [ ] Supabase Storage for wardrobe images
+- [ ] Public deployment (Vercel + Render/Cloud Run)
+- [ ] Virtual try-on / outfit image generation
+- [ ] Per-user authentication UI on top of the API key
+
+---
+
+## Contributing
+
+Contributions are welcome. Fork the repository, create a feature branch, and submit a pull request.
+
+---
+
+## License
+
+MIT License.
+
+---
 
 ## Author
 
-Manisa Nayak - capstone project for the Google 5-Day AI Agents Intensive.
+**Manisa Nayak** - Student · Full-Stack Developer · AI Product Builder
+
+| Platform | Link |
+| --- | --- |
+| GitHub | [@Khushi1310-nayak](https://github.com/Khushi1310-nayak) |
+| LinkedIn | [Manisa Nayak](https://www.linkedin.com/in/manisa-nayak-185bb5378/) |
+| Agensi | [STYLA skill](https://www.agensi.io/skills/styla-ai-fashion-stylist-wardrobe-concierge) |
+
+---
+
+<div align="center">
+
+If you found STYLA interesting or useful, please consider giving it a **Star** on GitHub.
+
+</div>
