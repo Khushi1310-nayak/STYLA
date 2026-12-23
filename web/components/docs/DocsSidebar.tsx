@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { DOC_NAV } from "@/lib/endpoints";
+import { DocsSearch } from "@/components/docs/DocsSearch";
+import { DOC_NAV_GROUPS } from "@/lib/endpoints";
 
 export function DocsSidebar() {
   const pathname = usePathname();
@@ -14,17 +15,24 @@ export function DocsSidebar() {
         <span className="label">Docs</span>
         <span className="docs-side__version">v0.2</span>
       </div>
-      <nav className="docs-side__group">
-        {DOC_NAV.map((entry) => (
-          <Link
-            key={entry.href}
-            href={entry.href}
-            className={`docs-side__link${pathname === entry.href ? " is-active" : ""}`}
-          >
-            {entry.label}
-          </Link>
-        ))}
-      </nav>
+
+      <DocsSearch />
+
+      {DOC_NAV_GROUPS.map((group) => (
+        <div key={group.label} className="docs-side__group">
+          <span className="label docs-side__grouplabel">{group.label}</span>
+          {group.links.map((entry) => (
+            <Link
+              key={entry.href}
+              href={entry.href}
+              className={`docs-side__link${pathname === entry.href ? " is-active" : ""}`}
+            >
+              {entry.label}
+            </Link>
+          ))}
+        </div>
+      ))}
+
       <div className="docs-side__group">
         <span className="label docs-side__grouplabel">Elsewhere</span>
         <Link href="/studio" className="docs-side__link">

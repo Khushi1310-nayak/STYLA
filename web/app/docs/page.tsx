@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CodeBlock } from "@/components/docs/CodeBlock";
+import { CodeTabs } from "@/components/docs/CodeTabs";
 
 export const metadata: Metadata = {
   title: "Docs - STYLA",
@@ -19,6 +20,33 @@ const STYLIZE = `curl -X POST http://127.0.0.1:8000/stylize \\
   -H "Content-Type: application/json" \\
   -H "X-API-Key: sty_your_key" \\
   -d '{"user_id": "demo", "event_type": "date", "temp_c": 18}'`;
+
+const STYLIZE_PYTHON = `import requests
+
+response = requests.post(
+    "http://127.0.0.1:8000/stylize",
+    headers={"X-API-Key": "sty_your_key"},
+    json={"user_id": "demo", "event_type": "date", "temp_c": 18},
+)
+response.raise_for_status()
+
+for look in response.json()["final_recommendations"]:
+    print(look["desc"], "-", look["rationale"])`;
+
+const STYLIZE_JS = `const response = await fetch("http://127.0.0.1:8000/stylize", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-API-Key": "sty_your_key",
+  },
+  body: JSON.stringify({ user_id: "demo", event_type: "date", temp_c: 18 }),
+});
+if (!response.ok) throw new Error(await response.text());
+
+const { final_recommendations } = await response.json();
+for (const look of final_recommendations) {
+  console.log(look.desc, "-", look.rationale);
+}`;
 
 const ERROR_EXAMPLE = `{
   "detail": "Wardrobe is empty - add items with POST /users/{user_id}/wardrobe first"
@@ -79,7 +107,13 @@ export default function DocsOverviewPage() {
         </p>
         <CodeBlock code={ADD_ITEM} language="bash" />
         <h3>3. Style an outfit</h3>
-        <CodeBlock code={STYLIZE} language="bash" />
+        <CodeTabs
+          snippets={[
+            { label: "curl", code: STYLIZE, language: "bash" },
+            { label: "Python", code: STYLIZE_PYTHON, language: "python" },
+            { label: "JavaScript", code: STYLIZE_JS, language: "js" },
+          ]}
+        />
         <p>
           The response has ranked looks, an evaluation with a winner and confidence, the
           weather that was used, and an <code>outfit_id</code> you can send feedback on.

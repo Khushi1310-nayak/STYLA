@@ -17,7 +17,7 @@ export default function ApiReferencePage() {
           API reference<span>.</span>
         </h1>
         <p className="docpage__lead">
-          Thirteen endpoints, grouped by what they touch. All of them take and return JSON,
+          Twelve endpoints, grouped by what they touch. All of them take and return JSON,
           and all but <code>/health</code> need an <code>X-API-Key</code> header.
         </p>
       </header>

@@ -332,9 +332,31 @@ export const ENDPOINTS: EndpointDoc[] = [
 
 export const GROUPS = ["System", "Wardrobe", "Profile", "Styling", "History & feedback", "API keys"];
 
-export const DOC_NAV = [
-  { href: "/docs", label: "Overview" },
-  { href: "/docs/api", label: "API reference" },
-  { href: "/docs/playground", label: "Playground" },
-  { href: "/docs/mcp", label: "MCP server" },
+export const DOC_NAV_GROUPS = [
+  {
+    label: "Start",
+    links: [{ href: "/docs", label: "Overview" }],
+  },
+  {
+    label: "Reference",
+    links: [
+      { href: "/docs/api", label: "API reference" },
+      { href: "/docs/data-model", label: "Data model" },
+    ],
+  },
+  {
+    label: "Try it",
+    links: [{ href: "/docs/playground", label: "Playground" }],
+  },
+  {
+    label: "Integrations",
+    links: [{ href: "/docs/mcp", label: "MCP server" }],
+  },
+  {
+    label: "Ship it",
+    links: [
+      { href: "/docs/deploy", label: "Deploy & self-host" },
+      { href: "/docs/changelog", label: "Changelog" },
+    ],
+  },
 ];
