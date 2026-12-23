@@ -153,10 +153,12 @@ once, at creation.
 
 ### Developer docs & playground
 
-The web app ships its own docs at `http://localhost:3000/docs`: the full
-endpoint reference, self-serve API key generation and revocation, and a live
-playground that sends real authenticated requests (using the generated key)
-through a whitelisted server-side proxy.
+The web app ships its own docs at `http://localhost:3000/docs`, split into
+sub-pages with a sidebar: **Overview** (quickstart, auth, errors), **API
+reference** (every endpoint with parameters, response examples and status
+codes), **Playground** (self-serve key generation/revocation plus a live request
+runner), and **MCP server** (tools, host configuration and an example session).
+Playground requests go through a whitelisted server-side proxy to the real API.
 
 ---
 
