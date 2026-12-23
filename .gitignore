@@ -29,6 +29,11 @@ uploads/
 # Build artifacts
 dist/
 
+# Web build artifacts
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+
 # Notebooks / OS
 .ipynb_checkpoints/
 .DS_Store

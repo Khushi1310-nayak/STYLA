@@ -12,8 +12,8 @@ real product, one phase at a time.
 | 1 | Real agent brain: multi-provider LLM client, prompts, Open-Meteo weather | done |
 | 2 | FastAPI backend + persistent storage (SQLite default, Supabase option) | done |
 | 3 | Wardrobe intelligence (vision tagging of clothing photos) | done - live check pending Gemini quota |
-| 4 | Next.js UI (editorial, mobile-first PWA) | next |
-| 5 | Feedback loop + evaluation harness | |
+| 4 | Next.js UI (editorial, mobile-first) | done |
+| 5 | Feedback loop + evaluation harness | next |
 
 ## Repository structure
 
@@ -28,6 +28,10 @@ styla/
 ├── skills/
 │   └── styla-fashion-stylist/
 │       └── SKILL.md            # agent skill package for skill marketplaces
+├── web/                        # Next.js UI (App Router, TypeScript)
+│   ├── app/                    # landing page, /studio, API proxy routes
+│   ├── components/             # Hero, Studio, OutfitCard, loader, wardrobe panel
+│   └── lib/                    # typed API client + shared types
 ├── scripts/
 │   ├── check_providers.py      # one tiny call per configured LLM provider
 │   ├── check_vision.py         # tag a photo from the command line
@@ -173,6 +177,21 @@ returns a validated draft:
 Confirm or edit it with `POST /users/{user_id}/wardrobe` (pass `image_path`).
 Vision needs an image-capable model - Gemini Flash works out of the box; Groq's
 current model is text-only. CLI check: `python scripts/check_vision.py photo.jpg`.
+
+## Web UI
+
+```bash
+cd web
+copy .env.example .env.local   # then fill STYLA_API_KEY (server-side only)
+npm install
+npm run dev                   # http://localhost:3000
+```
+
+The FastAPI backend must be running (`python run_api.py`). The UI is an
+editorial cream-and-ink design with custom CSS, animated outfit cards and
+loaders. Browser calls go to Next.js route handlers (`/api/stylize`,
+`/api/wardrobe`), which proxy to the backend - the API key never reaches the
+browser.
 
 ## MCP server (optional)
 
