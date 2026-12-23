@@ -28,6 +28,8 @@ uploads/
 
 # Build artifacts
 dist/
+eval_report.md
+eval_report.json
 
 # Web build artifacts
 web/node_modules/

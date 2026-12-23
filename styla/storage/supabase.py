@@ -212,6 +212,42 @@ class SupabaseStorage:
         )
         return int(rows[0]["id"])
 
+    def list_feedback(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        rows = self._get(
+            "feedback",
+            {
+                "user_id": f"eq.{user_id}",
+                "select": "*",
+                "order": "id.desc",
+                "limit": str(limit),
+            },
+        )
+        if not rows:
+            return []
+        outfit_ids = sorted({int(row["outfit_id"]) for row in rows})
+        outfits = self._get(
+            "outfits",
+            {
+                "id": f"in.({','.join(str(i) for i in outfit_ids)})",
+                "select": "id,candidates",
+            },
+        )
+        looks_by_outfit = {
+            int(outfit["id"]): [c.get("desc", "") for c in (outfit.get("candidates") or [])]
+            for outfit in outfits
+        }
+        return [
+            {
+                "feedback_id": row["id"],
+                "outfit_id": int(row["outfit_id"]),
+                "rating": row["rating"],
+                "comment": row.get("comment", ""),
+                "created_at": row.get("created_at"),
+                "looks": looks_by_outfit.get(int(row["outfit_id"]), []),
+            }
+            for row in rows
+        ]
+
     # -- helpers -----------------------------------------------------------
 
     @staticmethod

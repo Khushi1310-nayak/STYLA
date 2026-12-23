@@ -73,3 +73,21 @@ def test_data_survives_reconnect(tmp_path):
 
     second = SQLiteStorage(path)
     assert [item.label for item in second.list_wardrobe("u1")] == ["Coat"]
+
+
+def test_list_feedback(tmp_path):
+    storage = SQLiteStorage(tmp_path / "s.db")
+    storage.get_or_create_user("u1")
+    outfit_id = storage.save_outfit(
+        "u1",
+        event_type="casual",
+        temp_c=28,
+        candidates=[{"desc": "White tee, Jeans"}],
+        evaluation={},
+    )
+    storage.save_feedback("u1", outfit_id, 1, "loved it")
+
+    rows = storage.list_feedback("u1")
+    assert rows[0]["rating"] == 1
+    assert rows[0]["comment"] == "loved it"
+    assert rows[0]["looks"] == ["White tee, Jeans"]

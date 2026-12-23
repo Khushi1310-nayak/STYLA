@@ -54,6 +54,7 @@ class StylaOrchestrator:
         event_type: str = "casual",
         temp_c: float = 22,
         location: str | None = None,
+        preference_context: str = "",
     ) -> dict[str, Any]:
         logger.info("STYLA Orchestrator: Start flow")
         self.wardrobe_agent.run(user_id)
@@ -69,7 +70,11 @@ class StylaOrchestrator:
         )["enhanced_candidates"]
 
         evaluation = self.evaluator.run(
-            enhanced, event_type=event_type, weather=weather, trends=trends
+            enhanced,
+            event_type=event_type,
+            weather=weather,
+            trends=trends,
+            preference_context=preference_context,
         )
         rank_order = {
             str(r.get("desc", "")): i for i, r in enumerate(evaluation.get("ranked", []))

@@ -42,6 +42,7 @@ class EvaluationAgent(AgentBase):
         event_type: str = "casual",
         weather: dict[str, Any] | None = None,
         trends: dict[str, Any] | None = None,
+        preference_context: str = "",
         **_: Any,
     ) -> dict[str, Any]:
         if self.llm and self.llm.providers and candidates:
@@ -55,6 +56,8 @@ class EvaluationAgent(AgentBase):
                     for c in candidates
                 )
             )
+            if preference_context:
+                context = f"User preferences:\n{preference_context}\n\n{context}"
             try:
                 data = self.llm.complete_json(context, system=load_prompt("evaluator"))
                 ranked = [r for r in data.get("ranked", []) if isinstance(r, dict)]

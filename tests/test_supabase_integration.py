@@ -77,5 +77,9 @@ def test_user_wardrobe_outfit_feedback_roundtrip(storage, user_id):
     feedback_id = storage.save_feedback(user_id, outfit_id, 1, "integration test")
     assert feedback_id > 0
 
+    feedback_rows = storage.list_feedback(user_id)
+    assert feedback_rows[0]["outfit_id"] == outfit_id
+    assert feedback_rows[0]["looks"] == ["Silk Blouse"]
+
     assert storage.delete_wardrobe_item(user_id, item.id) is True
     assert storage.list_wardrobe(user_id) == []

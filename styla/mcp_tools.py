@@ -15,6 +15,7 @@ from styla.config import get_env
 from styla.memory import SessionMemory
 from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
+from styla.preferences import build_preference_context
 from styla.storage import Storage
 from styla.tools.llm import LLMClient
 from styla.uploads import MAX_IMAGE_BYTES, MIME_BY_EXTENSION, save_upload
@@ -126,8 +127,16 @@ class StylaTools:
             return {"error": "Wardrobe is empty - add items with add_wardrobe_item first."}
         memory = SessionMemory()
         memory.register_profile(profile)
+        preference_context = build_preference_context(
+            self.storage.list_feedback(user_id, limit=20),
+            self.storage.list_history(user_id, limit=10),
+        )
         result = StylaOrchestrator(memory=memory, llm=self.llm).generate_outfits(
-            user_id, event_type=event_type, temp_c=temp_c, location=location
+            user_id,
+            event_type=event_type,
+            temp_c=temp_c,
+            location=location,
+            preference_context=preference_context,
         )
         outfit_id = self.storage.save_outfit(
             user_id,

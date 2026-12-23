@@ -9,8 +9,10 @@ class FakeLLM:
     def __init__(self, payload: dict):
         self.payload = payload
         self.providers = ["fake"]
+        self.prompts: list[str] = []
 
     def complete_json(self, prompt: str, *, system: str | None = None, **kwargs) -> dict:
+        self.prompts.append(prompt)
         return dict(self.payload)
 
     def complete(self, prompt: str, *, system: str | None = None, **kwargs) -> str:
@@ -118,3 +120,25 @@ def test_onepiece_outfits_include_shoes():
     combos = list(agent.iter_combinations(wardrobe))
     assert combos
     assert all(any(item.category == "shoes" for item in combo) for combo in combos)
+
+
+def test_evaluator_receives_preference_context():
+    from styla.agents.evaluator import EvaluationAgent
+    from styla.memory import SessionMemory
+
+    llm = FakeLLM(
+        {
+            "ranked": [
+                {"desc": "look", "score": 8, "verdict": "keep", "rationale": "ok"}
+            ],
+            "winner": "look",
+            "confidence": 0.9,
+        }
+    )
+    agent = EvaluationAgent("EvaluationAgent", SessionMemory(), llm=llm)
+    agent.run(
+        [{"desc": "look", "score": 1.0}],
+        event_type="date",
+        preference_context="Liked looks: red dress",
+    )
+    assert "Liked looks: red dress" in llm.prompts[0]

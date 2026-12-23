@@ -217,6 +217,26 @@ class SQLiteStorage:
             self._conn.commit()
             return int(cursor.lastrowid)
 
+    def list_feedback(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT f.id, f.outfit_id, f.rating, f.comment, f.created_at, o.candidates "
+                "FROM feedback f JOIN outfits o ON o.id = f.outfit_id "
+                "WHERE f.user_id = ? ORDER BY f.id DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        return [
+            {
+                "feedback_id": row["id"],
+                "outfit_id": row["outfit_id"],
+                "rating": row["rating"],
+                "comment": row["comment"],
+                "created_at": row["created_at"],
+                "looks": [c.get("desc", "") for c in json.loads(row["candidates"])],
+            }
+            for row in rows
+        ]
+
     # -- helpers ---------------------------------------------------------
 
     @staticmethod

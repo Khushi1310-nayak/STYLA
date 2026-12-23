@@ -37,6 +37,7 @@ from styla.config import get_env, load_env
 from styla.memory import SessionMemory
 from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
+from styla.preferences import build_preference_context
 from styla.storage import Storage, build_storage
 from styla.tools.llm import LLMClient
 from styla.uploads import MAX_IMAGE_BYTES, save_upload
@@ -209,11 +210,16 @@ def create_app(
         memory = SessionMemory()
         memory.register_profile(profile)
         orchestrator = StylaOrchestrator(memory=memory, llm=request.app.state.llm)
+        preference_context = build_preference_context(
+            storage.list_feedback(payload.user_id, limit=20),
+            storage.list_history(payload.user_id, limit=10),
+        )
         result = orchestrator.generate_outfits(
             payload.user_id,
             event_type=payload.event_type,
             temp_c=payload.temp_c,
             location=payload.location,
+            preference_context=preference_context,
         )
         outfit_id = storage.save_outfit(
             payload.user_id,

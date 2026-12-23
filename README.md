@@ -13,7 +13,7 @@ real product, one phase at a time.
 | 2 | FastAPI backend + persistent storage (SQLite default, Supabase option) | done |
 | 3 | Wardrobe intelligence (vision tagging of clothing photos) | done - live check pending Gemini quota |
 | 4 | Next.js UI (editorial, mobile-first) | done |
-| 5 | Feedback loop + evaluation harness | next |
+| 5 | Feedback loop + evaluation harness | done |
 
 ## Repository structure
 
@@ -36,6 +36,8 @@ styla/
 │   ├── check_providers.py      # one tiny call per configured LLM provider
 │   ├── check_vision.py         # tag a photo from the command line
 │   ├── check_mcp.py            # list the MCP server's tools over stdio
+│   ├── demo_mcp_client.py      # drive the MCP server like a host agent
+│   ├── run_eval.py             # evaluation suite CLI (offline / --llm / --judge)
 │   └── smoke_api.py            # end-to-end check against a running API
 ├── styla/
 │   ├── config.py               # tiny .env loader (no python-dotenv needed)
@@ -44,6 +46,8 @@ styla/
 │   ├── memory.py               # SessionMemory (per-request)
 │   ├── demo_data.py            # seed wardrobe used by demo + tests
 │   ├── evaluation.py           # recommendation pass/fail checks
+│   ├── eval_harness.py         # golden-set metrics + optional LLM judge
+│   ├── preferences.py          # feedback/history -> agent prompt context
 │   ├── prompt_library.py       # loads prompts from styla/prompts/*.md
 │   ├── uploads.py              # local image storage for wardrobe photos
 │   ├── mcp_tools.py            # tool implementations for the MCP server
@@ -79,6 +83,7 @@ styla/
     ├── test_api.py
     ├── test_wardrobe_vision.py
     ├── test_mcp_tools.py
+    ├── test_eval_harness.py
     └── test_supabase_integration.py
 ```
 
@@ -161,6 +166,28 @@ Interactive docs: `http://127.0.0.1:8000/docs`.
 - **Supabase** - set `SUPABASE_URL` and `SUPABASE_KEY` (service role key) and
   run `supabase/schema.sql` in the Supabase SQL editor once. The API then uses
   PostgREST automatically.
+
+## Feedback loop & evaluation
+
+- **Feedback loop** - `POST /feedback` stores 👍/👎 per saved outfit. On every
+  `/stylize` (and MCP `style_outfit`), `styla/preferences.py` summarizes liked
+  and disliked looks, comments and recent outfits into a preference context
+  that the evaluation agent receives - so later looks are steered by earlier
+  votes.
+- **Evaluation harness** - `styla/eval_harness.py` runs a golden set of three
+  requests (different wardrobes and occasions) through the orchestrator and
+  scores each result on completeness, accessorization, formality gap, season
+  match, diversity and confidence.
+
+```bash
+python scripts/run_eval.py                 # offline, deterministic
+python scripts/run_eval.py --llm           # real LLM agents
+python scripts/run_eval.py --llm --judge   # + LLM-as-judge scores
+python scripts/run_eval.py --out eval_report.md
+```
+
+The command prints the aggregate summary and optionally writes markdown +
+JSON reports.
 
 ### Wardrobe photo scanning
 
