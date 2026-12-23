@@ -278,13 +278,12 @@ class SQLiteStorage:
             "prefix": prefix,
             "created_at": created_at,
             "last_used_at": None,
-            "revoked_at": None,
         }
 
     def list_api_keys(self) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, name, prefix, created_at, last_used_at, revoked_at "
+                "SELECT id, name, prefix, created_at, last_used_at "
                 "FROM api_keys ORDER BY created_at DESC"
             ).fetchall()
         return [dict(row) for row in rows]
@@ -292,8 +291,7 @@ class SQLiteStorage:
     def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT id, name, prefix FROM api_keys "
-                "WHERE key_hash = ? AND revoked_at IS NULL",
+                "SELECT id, name, prefix FROM api_keys WHERE key_hash = ?",
                 (key_hash,),
             ).fetchone()
         return dict(row) if row else None
@@ -305,11 +303,8 @@ class SQLiteStorage:
             )
             self._conn.commit()
 
-    def revoke_api_key(self, key_id: str) -> bool:
+    def delete_api_key(self, key_id: str) -> bool:
         with self._lock:
-            cursor = self._conn.execute(
-                "UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
-                (_now(), key_id),
-            )
+            cursor = self._conn.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
             self._conn.commit()
         return cursor.rowcount > 0

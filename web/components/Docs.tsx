@@ -11,7 +11,6 @@ type ApiKey = {
   prefix: string;
   created_at: string;
   last_used_at: string | null;
-  revoked_at: string | null;
 };
 
 type PlaygroundResponse = { status: number; body: unknown };
@@ -225,16 +224,12 @@ export function Docs() {
               </li>
             )}
             {keys.map((key) => (
-              <li key={key.id} className={key.revoked_at ? "is-revoked" : undefined}>
+              <li key={key.id}>
                 <code>{key.prefix}…</code>
                 <span className="playground__keyname">{key.name}</span>
-                {key.revoked_at ? (
-                  <span className="playground__revoked">revoked</span>
-                ) : (
-                  <button type="button" onClick={() => revokeKey(key.id)}>
-                    Revoke
-                  </button>
-                )}
+                <button type="button" onClick={() => revokeKey(key.id)}>
+                  Revoke
+                </button>
               </li>
             ))}
           </ul>

@@ -281,26 +281,18 @@ class SupabaseStorage:
             "prefix": row["prefix"],
             "created_at": row["created_at"],
             "last_used_at": row.get("last_used_at"),
-            "revoked_at": row.get("revoked_at"),
         }
 
     def list_api_keys(self) -> list[dict[str, Any]]:
         return self._get(
             "api_keys",
-            {
-                "select": "id,name,prefix,created_at,last_used_at,revoked_at",
-                "order": "created_at.desc",
-            },
+            {"select": "id,name,prefix,created_at,last_used_at", "order": "created_at.desc"},
         )
 
     def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
         rows = self._get(
             "api_keys",
-            {
-                "key_hash": f"eq.{key_hash}",
-                "revoked_at": "is.null",
-                "select": "id,name,prefix",
-            },
+            {"key_hash": f"eq.{key_hash}", "select": "id,name,prefix"},
         )
         return rows[0] if rows else None
 
@@ -314,11 +306,10 @@ class SupabaseStorage:
         )
         response.raise_for_status()
 
-    def revoke_api_key(self, key_id: str) -> bool:
-        response = requests.patch(
+    def delete_api_key(self, key_id: str) -> bool:
+        response = requests.delete(
             f"{self.base_url}/api_keys",
-            params={"id": f"eq.{key_id}", "revoked_at": "is.null"},
-            json={"revoked_at": _now()},
+            params={"id": f"eq.{key_id}"},
             headers=self._headers("return=representation"),
             timeout=self.timeout,
         )

@@ -102,9 +102,10 @@ def test_api_key_storage(tmp_path):
     storage.touch_api_key(record["id"])
     assert storage.list_api_keys()[0]["last_used_at"] is not None
 
-    assert storage.revoke_api_key(record["id"]) is True
+    assert storage.delete_api_key(record["id"]) is True
     assert storage.find_api_key("hash1") is None
-    assert storage.revoke_api_key(record["id"]) is False
+    assert storage.list_api_keys() == []
+    assert storage.delete_api_key(record["id"]) is False
 
 
 def test_build_storage_backend_override(monkeypatch):

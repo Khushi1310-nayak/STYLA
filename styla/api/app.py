@@ -287,10 +287,8 @@ def create_app(
 
     @admin.delete("/keys/{key_id}", status_code=204)
     def revoke_key(key_id: str, request: Request) -> None:
-        if not request.app.state.storage.revoke_api_key(key_id):
-            raise HTTPException(
-                status_code=404, detail="API key not found or already revoked"
-            )
+        if not request.app.state.storage.delete_api_key(key_id):
+            raise HTTPException(status_code=404, detail="API key not found")
 
     app.include_router(protected)
     app.include_router(admin)

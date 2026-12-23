@@ -45,8 +45,7 @@ create table if not exists public.api_keys (
     key_hash text not null unique,
     prefix text not null,
     created_at timestamptz not null default now(),
-    last_used_at timestamptz,
-    revoked_at timestamptz
+    last_used_at timestamptz
 );
 
 -- Used with the service-role key, RLS can stay off. If you ever expose the
