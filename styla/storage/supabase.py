@@ -261,3 +261,66 @@ class SupabaseStorage:
             formality=row.get("formality", 1),
             image_path=row.get("image_path"),
         )
+
+    # -- API keys ------------------------------------------------------------
+
+    def create_api_key(self, name: str, key_hash: str, prefix: str) -> dict[str, Any]:
+        rows = self._post(
+            "api_keys",
+            {
+                "name": name,
+                "key_hash": key_hash,
+                "prefix": prefix,
+                "created_at": _now(),
+            },
+        )
+        row = rows[0]
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "prefix": row["prefix"],
+            "created_at": row["created_at"],
+            "last_used_at": row.get("last_used_at"),
+            "revoked_at": row.get("revoked_at"),
+        }
+
+    def list_api_keys(self) -> list[dict[str, Any]]:
+        return self._get(
+            "api_keys",
+            {
+                "select": "id,name,prefix,created_at,last_used_at,revoked_at",
+                "order": "created_at.desc",
+            },
+        )
+
+    def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
+        rows = self._get(
+            "api_keys",
+            {
+                "key_hash": f"eq.{key_hash}",
+                "revoked_at": "is.null",
+                "select": "id,name,prefix",
+            },
+        )
+        return rows[0] if rows else None
+
+    def touch_api_key(self, key_id: str) -> None:
+        response = requests.patch(
+            f"{self.base_url}/api_keys",
+            params={"id": f"eq.{key_id}"},
+            json={"last_used_at": _now()},
+            headers=self._headers("return=minimal"),
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+
+    def revoke_api_key(self, key_id: str) -> bool:
+        response = requests.patch(
+            f"{self.base_url}/api_keys",
+            params={"id": f"eq.{key_id}", "revoked_at": "is.null"},
+            json={"revoked_at": _now()},
+            headers=self._headers("return=representation"),
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        return bool(response.json())

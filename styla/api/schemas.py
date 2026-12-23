@@ -59,3 +59,7 @@ class FeedbackIn(BaseModel):
     outfit_id: int
     rating: Literal[-1, 1]
     comment: str = ""
+
+
+class ApiKeyIn(BaseModel):
+    name: str = Field("playground", min_length=1, max_length=80)

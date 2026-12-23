@@ -10,9 +10,20 @@ from styla.storage.sqlite import SQLiteStorage
 
 
 def build_storage() -> Storage:
+    """Pick a backend from the environment.
+
+    ``STORAGE_BACKEND`` can force ``sqlite`` or ``supabase``; the default
+    ``auto`` uses Supabase when its credentials are configured, SQLite
+    otherwise.
+    """
+    backend = (get_env("STORAGE_BACKEND") or "auto").lower()
     supabase_url = get_env("SUPABASE_URL")
     supabase_key = get_env("SUPABASE_KEY")
-    if supabase_url and supabase_key:
+    if backend == "supabase" or (backend == "auto" and supabase_url and supabase_key):
+        if not (supabase_url and supabase_key):
+            raise RuntimeError(
+                "STORAGE_BACKEND=supabase requires SUPABASE_URL and SUPABASE_KEY"
+            )
         from styla.storage.supabase import SupabaseStorage
 
         return SupabaseStorage(supabase_url, supabase_key)

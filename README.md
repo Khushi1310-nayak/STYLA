@@ -144,6 +144,19 @@ All endpoints require `X-API-Key` except `/health`. Interactive docs at `http://
 | `/stylize` | `POST` | Run the agent team, save the outfit, return ranked looks |
 | `/users/{user_id}/history` | `GET` | Past outfits, newest first |
 | `/feedback` | `POST` | 👍/👎 on a saved outfit |
+| `/keys` | `POST` / `GET` | Create / list API keys (master key only) |
+| `/keys/{key_id}` | `DELETE` | Revoke an API key (master key only) |
+
+Generated keys authenticate every endpoint except key management, which is
+master-only. Keys are stored as SHA-256 hashes - the plaintext is shown exactly
+once, at creation.
+
+### Developer docs & playground
+
+The web app ships its own docs at `http://localhost:3000/docs`: the full
+endpoint reference, self-serve API key generation and revocation, and a live
+playground that sends real authenticated requests (using the generated key)
+through a whitelisted server-side proxy.
 
 ---
 
@@ -233,6 +246,7 @@ OPENROUTER_API_KEY=
 # STORAGE (SUPABASE IS OPTIONAL - SQLITE IS THE DEFAULT)
 SUPABASE_URL=
 SUPABASE_KEY=
+STORAGE_BACKEND=auto   # auto | sqlite | supabase
 
 # API AUTHENTICATION
 STYLA_API_KEY=
@@ -251,7 +265,7 @@ GEMINI_THINKING_BUDGET=0
 | Secret | Command |
 | --- | --- |
 | `STYLA_API_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
-| Supabase tables | Run `supabase/schema.sql` in the Supabase SQL editor |
+| Supabase tables | Run `supabase/schema.sql` in the Supabase SQL editor (re-run after updates - it now includes the `api_keys` table) |
 
 ### 4. Run the API
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import secrets
 from dataclasses import asdict
@@ -25,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 
 from styla.agents.wardrobe_vision import WardrobeVisionAgent
 from styla.api.schemas import (
+    ApiKeyIn,
     FeedbackIn,
     ProfileOut,
     ProfileUpdate,
@@ -47,6 +49,10 @@ logger = logging.getLogger("STYLA.api")
 DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def _hash_key(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
 def create_app(
@@ -89,14 +95,28 @@ def create_app(
         allow_headers=["*"],
     )
 
-    def require_api_key(key: str | None = Security(api_key_header)) -> None:
-        if key is None or not secrets.compare_digest(key, expected_key):
+    def require_api_key(
+        request: Request, key: str | None = Security(api_key_header)
+    ) -> None:
+        """Accept the master key or any active generated key."""
+        if key is None:
             raise HTTPException(
-                status_code=401,
-                detail="Invalid or missing API key (send it as X-API-Key)",
+                status_code=401, detail="Missing API key (send it as X-API-Key)"
             )
+        if secrets.compare_digest(key, expected_key):
+            return
+        stored = request.app.state.storage.find_api_key(_hash_key(key))
+        if stored is None:
+            raise HTTPException(status_code=401, detail="Invalid or revoked API key")
+        request.app.state.storage.touch_api_key(stored["id"])
+
+    def require_master_key(key: str | None = Security(api_key_header)) -> None:
+        """Key management is reserved for the master key."""
+        if key is None or not secrets.compare_digest(key, expected_key):
+            raise HTTPException(status_code=401, detail="Master API key required")
 
     protected = APIRouter(dependencies=[Depends(require_api_key)])
+    admin = APIRouter(dependencies=[Depends(require_master_key)])
 
     @app.get("/health")
     def health(request: Request) -> dict[str, Any]:
@@ -248,7 +268,32 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"feedback_id": feedback_id}
 
+    # -- API keys (master key only) -------------------------------------
+
+    @admin.post("/keys", status_code=201)
+    def create_key(payload: ApiKeyIn, request: Request) -> dict[str, Any]:
+        raw_key = "sty_" + secrets.token_urlsafe(32)
+        record = request.app.state.storage.create_api_key(
+            name=payload.name,
+            key_hash=_hash_key(raw_key),
+            prefix=raw_key[:12],
+        )
+        # The plaintext key is returned exactly once - it is never stored.
+        return {**record, "key": raw_key}
+
+    @admin.get("/keys")
+    def list_keys(request: Request) -> list[dict[str, Any]]:
+        return request.app.state.storage.list_api_keys()
+
+    @admin.delete("/keys/{key_id}", status_code=204)
+    def revoke_key(key_id: str, request: Request) -> None:
+        if not request.app.state.storage.revoke_api_key(key_id):
+            raise HTTPException(
+                status_code=404, detail="API key not found or already revoked"
+            )
+
     app.include_router(protected)
+    app.include_router(admin)
     return app
 
 

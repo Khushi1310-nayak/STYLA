@@ -49,6 +49,16 @@ CREATE TABLE IF NOT EXISTS feedback (
     comment TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS api_keys (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    prefix TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at TEXT
+);
 """
 
 
@@ -250,3 +260,56 @@ class SQLiteStorage:
             formality=row["formality"],
             image_path=row["image_path"],
         )
+
+    # -- API keys --------------------------------------------------------
+
+    def create_api_key(self, name: str, key_hash: str, prefix: str) -> dict[str, Any]:
+        key_id = uuid.uuid4().hex
+        created_at = _now()
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO api_keys (id, name, key_hash, prefix, created_at) VALUES (?, ?, ?, ?, ?)",
+                (key_id, name, key_hash, prefix, created_at),
+            )
+            self._conn.commit()
+        return {
+            "id": key_id,
+            "name": name,
+            "prefix": prefix,
+            "created_at": created_at,
+            "last_used_at": None,
+            "revoked_at": None,
+        }
+
+    def list_api_keys(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, name, prefix, created_at, last_used_at, revoked_at "
+                "FROM api_keys ORDER BY created_at DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT id, name, prefix FROM api_keys "
+                "WHERE key_hash = ? AND revoked_at IS NULL",
+                (key_hash,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def touch_api_key(self, key_id: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "UPDATE api_keys SET last_used_at = ? WHERE id = ?", (_now(), key_id)
+            )
+            self._conn.commit()
+
+    def revoke_api_key(self, key_id: str) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+                (_now(), key_id),
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0

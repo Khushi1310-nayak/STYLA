@@ -118,3 +118,25 @@ def test_stylize_history_feedback(client):
 def test_stylize_requires_wardrobe(client):
     response = client.post("/stylize", json={"user_id": "empty-user"}, headers=AUTH)
     assert response.status_code == 400
+
+
+def test_api_key_lifecycle(client):
+    created = client.post("/keys", json={"name": "playground"}, headers=AUTH)
+    assert created.status_code == 201
+    record = created.json()
+    assert record["key"].startswith("sty_")
+    assert record["prefix"] == record["key"][:12]
+
+    generated = {"X-API-Key": record["key"]}
+    # Generated keys work on protected endpoints...
+    assert client.get("/users/u1/wardrobe", headers=generated).status_code == 200
+    # ...but cannot manage keys.
+    assert client.get("/keys", headers=generated).status_code == 401
+
+    listed = client.get("/keys", headers=AUTH).json()
+    assert listed[0]["id"] == record["id"]
+    assert "key" not in listed[0]
+
+    assert client.delete(f"/keys/{record['id']}", headers=AUTH).status_code == 204
+    assert client.get("/users/u1/wardrobe", headers=generated).status_code == 401
+    assert client.delete(f"/keys/{record['id']}", headers=AUTH).status_code == 404

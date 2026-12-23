@@ -21,6 +21,7 @@ export function Nav() {
       <nav className="nav__links" aria-label="Main">
         <Link href="/#atelier">The atelier</Link>
         <Link href="/#process">Process</Link>
+        <Link href="/docs">Docs</Link>
         <Link href="/studio" className="btn btn--small">
           Enter studio
         </Link>

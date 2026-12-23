@@ -91,3 +91,32 @@ def test_list_feedback(tmp_path):
     assert rows[0]["rating"] == 1
     assert rows[0]["comment"] == "loved it"
     assert rows[0]["looks"] == ["White tee, Jeans"]
+
+
+def test_api_key_storage(tmp_path):
+    storage = SQLiteStorage(tmp_path / "s.db")
+
+    record = storage.create_api_key("test", "hash1", "sty_abc")
+    assert storage.find_api_key("hash1")["id"] == record["id"]
+
+    storage.touch_api_key(record["id"])
+    assert storage.list_api_keys()[0]["last_used_at"] is not None
+
+    assert storage.revoke_api_key(record["id"]) is True
+    assert storage.find_api_key("hash1") is None
+    assert storage.revoke_api_key(record["id"]) is False
+
+
+def test_build_storage_backend_override(monkeypatch):
+    from styla.storage import build_storage
+    from styla.storage.supabase import SupabaseStorage
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "secret")
+    monkeypatch.setenv("STYLA_DB_PATH", ":memory:")
+
+    monkeypatch.setenv("STORAGE_BACKEND", "sqlite")
+    assert isinstance(build_storage(), SQLiteStorage)
+
+    monkeypatch.delenv("STORAGE_BACKEND")
+    assert isinstance(build_storage(), SupabaseStorage)
