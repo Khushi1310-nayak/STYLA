@@ -1287,6 +1287,16 @@ button {
   color: var(--gold);
 }
 
+.playground__copied {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  color: var(--gold);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+
 .playground__secret {
   display: block;
   margin-bottom: 10px;

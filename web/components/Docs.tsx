@@ -25,6 +25,8 @@ export function Docs() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [keysError, setKeysError] = useState<string | null>(null);
   const [freshKey, setFreshKey] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [playgroundKey, setPlaygroundKey] = useState("");
   const [method, setMethod] = useState<HttpMethod>("GET");
   const [path, setPath] = useState("/users/demo/wardrobe");
@@ -62,6 +64,8 @@ export function Docs() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not create a key");
       setFreshKey(data.key as string);
+      setCopied(false);
+      setCopyError(null);
       setPlaygroundKey(data.key as string);
       window.localStorage.setItem(KEY_STORAGE, data.key as string);
       await loadKeys();
@@ -79,10 +83,35 @@ export function Docs() {
   );
 
   const copyKey = useCallback(async (value: string) => {
+    let copiedOk = false;
     try {
       await navigator.clipboard.writeText(value);
+      copiedOk = true;
     } catch {
-      // Clipboard can be unavailable - the key stays selectable on screen.
+      // Clipboard API can be blocked (permissions, focus, insecure context) -
+      // fall back to the legacy selection method.
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = value;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copiedOk = document.execCommand("copy");
+        textarea.remove();
+      } catch {
+        copiedOk = false;
+      }
+    }
+    if (copiedOk) {
+      // Like real apps: the secret is shown once, then hidden.
+      setFreshKey(null);
+      setCopied(true);
+      setCopyError(null);
+    } else {
+      setCopyError(
+        "The browser blocked clipboard access - select the key above and copy it manually.",
+      );
     }
   }, []);
 
@@ -178,6 +207,14 @@ export function Docs() {
               </button>
             </div>
           )}
+
+          {copied && (
+            <p className="playground__copied">
+              Key copied and hidden. The playground keeps using it - store it somewhere safe.
+            </p>
+          )}
+
+          {copyError && <p className="playground__error">{copyError}</p>}
 
           {keysError && <p className="playground__error">{keysError}</p>}
 
