@@ -7,7 +7,7 @@ name = "styla"
 version = "0.1.0"
 description = "Multi-agent AI fashion stylist and daily outfit concierge"
 requires-python = ">=3.11"
-dependencies = ["requests>=2.31", "fastapi>=0.110", "uvicorn>=0.29"]
+dependencies = ["requests>=2.31", "fastapi>=0.110", "uvicorn>=0.29", "Pillow>=10"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.0"]

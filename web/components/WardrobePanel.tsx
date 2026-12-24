@@ -21,7 +21,10 @@ type Props = {
 };
 
 export function mediaUrl(imagePath: string | null): string | null {
-  return imagePath ? `/api/media/${encodeURIComponent(imagePath)}` : null;
+  if (!imagePath) return null;
+  // Supabase Storage refs are absolute public URLs; local refs are filenames.
+  if (/^https?:\/\//i.test(imagePath)) return imagePath;
+  return `/api/media/${encodeURIComponent(imagePath)}`;
 }
 
 export function WardrobePanel({

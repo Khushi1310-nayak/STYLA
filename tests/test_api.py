@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from styla.api.app import create_app
+from styla.media import LocalMediaStore
 from styla.storage.sqlite import SQLiteStorage
 
 API_KEY = "test-key"
@@ -22,7 +23,13 @@ def client(tmp_path):
     storage = SQLiteStorage(tmp_path / "api.db")
     return TestClient(
         create_app(
-            storage=storage, llm=None, api_key=API_KEY, uploads_dir=tmp_path / "uploads"
+            storage=storage,
+            llm=None,
+            api_key=API_KEY,
+            uploads_dir=tmp_path / "uploads",
+            media_store=LocalMediaStore(tmp_path / "uploads"),
+            jwt_secret="",
+            rate_limit_per_minute=0,
         )
     )
 
@@ -130,16 +137,20 @@ def test_stylize_requires_wardrobe(client):
 
 
 def test_api_key_lifecycle(client):
-    created = client.post("/keys", json={"name": "playground"}, headers=AUTH)
+    created = client.post(
+        "/keys", json={"name": "playground", "user_id": "u1"}, headers=AUTH
+    )
     assert created.status_code == 201
     record = created.json()
     assert record["key"].startswith("sty_")
     assert record["prefix"] == record["key"][:12]
+    assert record["user_id"] == "u1"
 
     generated = {"X-API-Key": record["key"]}
-    # Generated keys work on protected endpoints...
+    # Bound keys work on their own user's endpoints...
     assert client.get("/users/u1/wardrobe", headers=generated).status_code == 200
-    # ...but cannot manage keys.
+    # ...but not anyone else's, and cannot manage keys.
+    assert client.get("/users/other/wardrobe", headers=generated).status_code == 403
     assert client.get("/keys", headers=generated).status_code == 401
 
     listed = client.get("/keys", headers=AUTH).json()

@@ -23,7 +23,9 @@ OPENROUTER_API_KEY=
 
 SUPABASE_URL=
 SUPABASE_KEY=
+SUPABASE_JWT_SECRET=       # optional: enables Supabase user-token auth
 STORAGE_BACKEND=auto        # auto | sqlite | supabase
+RATE_LIMIT_PER_MINUTE=120
 
 STYLA_API_KEY=             # master key for the API
 CORS_ORIGINS=https://your-app.vercel.app

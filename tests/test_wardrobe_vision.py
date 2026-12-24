@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from styla.agents.wardrobe_vision import WardrobeVisionAgent
 from styla.api.app import create_app
+from styla.media import LocalMediaStore
 from styla.memory import SessionMemory
 from styla.storage.sqlite import SQLiteStorage
 
@@ -44,6 +45,9 @@ def _app(tmp_path, llm):
         llm=llm,
         api_key=API_KEY,
         uploads_dir=tmp_path / "uploads",
+        media_store=LocalMediaStore(tmp_path / "uploads"),
+        jwt_secret="",
+        rate_limit_per_minute=0,
     )
 
 

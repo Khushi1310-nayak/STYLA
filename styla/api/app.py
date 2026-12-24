@@ -5,6 +5,9 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
+import threading
+import time
+from collections import deque
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -21,8 +24,12 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import Response
 
 from styla.agents.wardrobe_vision import WardrobeVisionAgent
 from styla.api.schemas import (
@@ -35,14 +42,17 @@ from styla.api.schemas import (
     WardrobeItemOut,
     WardrobeScanOut,
 )
+from styla.auth import Caller, hash_key, verify_supabase_jwt
 from styla.config import get_env, load_env
+from styla.image_validation import ImageValidationError, validate_image_bytes
+from styla.media import MediaStore, build_media_store
 from styla.memory import SessionMemory
 from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
 from styla.preferences import build_preference_context
 from styla.storage import Storage, build_storage
 from styla.tools.llm import LLMClient
-from styla.uploads import MAX_IMAGE_BYTES, save_upload
+from styla.uploads import MAX_IMAGE_BYTES
 
 logger = logging.getLogger("STYLA.api")
 
@@ -52,7 +62,47 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 def _hash_key(key: str) -> str:
-    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+    return hash_key(key)
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    """Fixed-window per-identity rate limiting (in-process)."""
+
+    def __init__(self, app: Any, limit_per_minute: int, window_seconds: int = 60):
+        super().__init__(app)
+        self.limit = limit_per_minute
+        self.window = window_seconds
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _identity(request: StarletteRequest) -> str:
+        api_key = request.headers.get("X-API-Key")
+        if api_key:
+            return "key:" + hashlib.sha256(api_key.encode()).hexdigest()[:16]
+        authorization = request.headers.get("Authorization", "")
+        if authorization.lower().startswith("bearer "):
+            token = authorization[7:]
+            return "jwt:" + hashlib.sha256(token.encode()).hexdigest()[:16]
+        return "ip:" + (request.client.host if request.client else "unknown")
+
+    async def dispatch(self, request: StarletteRequest, call_next: Any) -> Response:
+        if self.limit <= 0 or request.url.path == "/health":
+            return await call_next(request)
+        identity = self._identity(request)
+        now = time.time()
+        with self._lock:
+            hits = self._hits.setdefault(identity, deque())
+            while hits and hits[0] <= now - self.window:
+                hits.popleft()
+            if len(hits) >= self.limit:
+                return JSONResponse(
+                    {"detail": "Rate limit exceeded - slow down and retry shortly"},
+                    status_code=429,
+                    headers={"Retry-After": str(self.window)},
+                )
+            hits.append(now)
+        return await call_next(request)
 
 
 def create_app(
@@ -61,6 +111,9 @@ def create_app(
     api_key: str | None = None,
     cors_origins: list[str] | None = None,
     uploads_dir: str | Path | None = None,
+    media_store: MediaStore | None = None,
+    jwt_secret: str | None = None,
+    rate_limit_per_minute: int | None = None,
 ) -> FastAPI:
     """Build the app. Dependencies are injectable for tests."""
     expected_key = api_key or get_env("STYLA_API_KEY")
@@ -82,10 +135,12 @@ def create_app(
     )
     app.state.storage = storage or build_storage()
     app.state.llm = llm
+    app.state.jwt_secret = jwt_secret if jwt_secret is not None else get_env("SUPABASE_JWT_SECRET")
 
     uploads_path = Path(uploads_dir or get_env("UPLOADS_DIR", "uploads"))
     uploads_path.mkdir(parents=True, exist_ok=True)
     app.state.uploads_dir = uploads_path
+    app.state.media_store = media_store or build_media_store(uploads_path)
     app.mount("/media", StaticFiles(directory=uploads_path), name="media")
 
     app.add_middleware(
@@ -94,26 +149,67 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    limit = rate_limit_per_minute
+    if limit is None:
+        raw_limit = get_env("RATE_LIMIT_PER_MINUTE", "120")
+        try:
+            limit = int(raw_limit or 120)
+        except ValueError:
+            limit = 120
+    if limit > 0:
+        app.add_middleware(RateLimitMiddleware, limit_per_minute=limit)
+
+    def resolve_caller(request: Request, key: str | None) -> Caller | None:
+        if key and secrets.compare_digest(key, expected_key):
+            return Caller("master")
+        if key:
+            stored = request.app.state.storage.find_api_key(_hash_key(key))
+            if stored is not None:
+                request.app.state.storage.touch_api_key(stored["id"])
+                return Caller("api_key", stored.get("user_id"))
+            return None
+        authorization = request.headers.get("Authorization", "")
+        if authorization.lower().startswith("bearer "):
+            claims = verify_supabase_jwt(authorization[7:].strip(), request.app.state.jwt_secret or "")
+            if claims:
+                return Caller("user", str(claims["sub"]))
+        return None
 
     def require_api_key(
         request: Request, key: str | None = Security(api_key_header)
-    ) -> None:
-        """Accept the master key or any active generated key."""
-        if key is None:
+    ) -> Caller:
+        """Accept the master key, a generated key, or a Supabase user JWT."""
+        caller = resolve_caller(request, key)
+        if caller is None:
+            has_credentials = bool(key) or bool(request.headers.get("Authorization"))
             raise HTTPException(
-                status_code=401, detail="Missing API key (send it as X-API-Key)"
+                status_code=401,
+                detail=(
+                    "Invalid or expired credentials"
+                    if has_credentials
+                    else "Missing credentials (send X-API-Key or a Supabase bearer token)"
+                ),
             )
-        if secrets.compare_digest(key, expected_key):
-            return
-        stored = request.app.state.storage.find_api_key(_hash_key(key))
-        if stored is None:
-            raise HTTPException(status_code=401, detail="Invalid or revoked API key")
-        request.app.state.storage.touch_api_key(stored["id"])
+        request.state.caller = caller
+        return caller
 
-    def require_master_key(key: str | None = Security(api_key_header)) -> None:
+    def require_master_key(
+        request: Request, key: str | None = Security(api_key_header)
+    ) -> Caller:
         """Key management is reserved for the master key."""
-        if key is None or not secrets.compare_digest(key, expected_key):
+        caller = resolve_caller(request, key)
+        if caller is None or not caller.is_master:
             raise HTTPException(status_code=401, detail="Master API key required")
+        request.state.caller = caller
+        return caller
+
+    def authorize(request: Request, user_id: str) -> None:
+        caller: Caller = request.state.caller
+        if not caller.can_access(user_id):
+            raise HTTPException(
+                status_code=403,
+                detail="This credential is not authorized for that user",
+            )
 
     protected = APIRouter(dependencies=[Depends(require_api_key)])
     admin = APIRouter(dependencies=[Depends(require_master_key)])
@@ -131,6 +227,7 @@ def create_app(
 
     @protected.get("/users/{user_id}/wardrobe", response_model=list[WardrobeItemOut])
     def list_wardrobe(user_id: str, request: Request) -> list[dict[str, Any]]:
+        authorize(request, user_id)
         items = request.app.state.storage.list_wardrobe(user_id)
         return [asdict(item) for item in items]
 
@@ -142,6 +239,7 @@ def create_app(
     def add_wardrobe_item(
         user_id: str, item: WardrobeItemIn, request: Request
     ) -> dict[str, Any]:
+        authorize(request, user_id)
         stored = request.app.state.storage.add_wardrobe_item(
             user_id,
             WardrobeItem(
@@ -158,6 +256,7 @@ def create_app(
 
     @protected.delete("/users/{user_id}/wardrobe/{item_id}", status_code=204)
     def delete_wardrobe_item(user_id: str, item_id: str, request: Request) -> None:
+        authorize(request, user_id)
         if not request.app.state.storage.delete_wardrobe_item(user_id, item_id):
             raise HTTPException(status_code=404, detail="Wardrobe item not found")
 
@@ -170,6 +269,7 @@ def create_app(
         Returns a draft (plus the stored image name) - the user confirms it
         with POST /users/{user_id}/wardrobe.
         """
+        authorize(request, user_id)
         if not file.content_type or not file.content_type.startswith("image/"):
             raise HTTPException(
                 status_code=415, detail="Upload an image file (jpeg/png/webp/gif)"
@@ -179,27 +279,33 @@ def create_app(
             raise HTTPException(status_code=400, detail="Empty file")
         if len(data) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=413, detail="Image too large (max 10 MB)")
+        try:
+            mime_type = validate_image_bytes(data, file.content_type)
+        except ImageValidationError as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
 
         profile = request.app.state.storage.get_or_create_user(user_id)
-        filename = save_upload(data, file.content_type, request.app.state.uploads_dir)
+        store: MediaStore = request.app.state.media_store
+        ref = store.save(data, mime_type)
         memory = SessionMemory()
         memory.register_profile(profile)
         agent = WardrobeVisionAgent(
             "WardrobeVisionAgent", memory, llm=request.app.state.llm
         )
         try:
-            draft = agent.run(data, mime_type=file.content_type)
+            draft = agent.run(data, mime_type=mime_type)
         except Exception as exc:
-            (request.app.state.uploads_dir / filename).unlink(missing_ok=True)
+            store.delete(ref)
             raise HTTPException(
                 status_code=503, detail=f"Vision tagging unavailable: {exc}"
             ) from exc
-        return {**draft, "image_path": filename}
+        return {**draft, "image_path": ref}
 
     # -- profile -------------------------------------------------------
 
     @protected.get("/users/{user_id}/profile", response_model=ProfileOut)
     def get_profile(user_id: str, request: Request) -> ProfileOut:
+        authorize(request, user_id)
         profile = request.app.state.storage.get_or_create_user(user_id)
         return ProfileOut(
             user_id=profile.user_id,
@@ -213,6 +319,7 @@ def create_app(
     def update_profile(
         user_id: str, update: ProfileUpdate, request: Request
     ) -> ProfileOut:
+        authorize(request, user_id)
         profile = request.app.state.storage.update_user_preferences(
             user_id,
             preferred_colors=update.preferred_colors,
@@ -231,6 +338,7 @@ def create_app(
 
     @protected.post("/stylize")
     def stylize(payload: StylizeRequest, request: Request) -> dict[str, Any]:
+        authorize(request, payload.user_id)
         storage = request.app.state.storage
         profile = storage.get_or_create_user(payload.user_id)
         if not profile.wardrobe:
@@ -267,10 +375,12 @@ def create_app(
     def history(
         user_id: str, request: Request, limit: int = Query(20, ge=1, le=100)
     ) -> list[dict[str, Any]]:
+        authorize(request, user_id)
         return request.app.state.storage.list_history(user_id, limit=limit)
 
     @protected.post("/feedback", status_code=201)
     def feedback(payload: FeedbackIn, request: Request) -> dict[str, int]:
+        authorize(request, payload.user_id)
         try:
             feedback_id = request.app.state.storage.save_feedback(
                 payload.user_id, payload.outfit_id, payload.rating, payload.comment
@@ -288,6 +398,7 @@ def create_app(
             name=payload.name,
             key_hash=_hash_key(raw_key),
             prefix=raw_key[:12],
+            user_id=payload.user_id,
         )
         # The plaintext key is returned exactly once - it is never stored.
         return {**record, "key": raw_key}

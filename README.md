@@ -313,9 +313,10 @@ python scripts/check_vision.py photo.jpg --provider gemini
 - [x] Wardrobe photo gallery and outfit feedback (👍/👎) in the studio
 - [x] Outfit history view and style-profile moodboard in the studio
 - [x] PWA service worker (offline shell, production only)
-- [ ] Supabase Storage for wardrobe images
+- [x] Supabase Storage for wardrobe images (with local-disk fallback)
 - [ ] Public deployment (Vercel + Render/Cloud Run)
 - [ ] Virtual try-on / outfit image generation
+- [x] Per-user authorization on the API (keys bound to a user, Supabase JWT verification)
 - [ ] Per-user authentication UI on top of the API key
 
 ---

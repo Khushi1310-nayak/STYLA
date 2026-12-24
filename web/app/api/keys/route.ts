@@ -24,7 +24,10 @@ export async function POST(request: Request) {
   try {
     const created = await backend<Record<string, unknown>>("/keys", {
       method: "POST",
-      body: JSON.stringify({ name: payload?.name ?? "playground" }),
+      body: JSON.stringify({
+        name: payload?.name ?? "playground",
+        user_id: payload?.user_id ?? null,
+      }),
     });
     return NextResponse.json(created, { status: 201 });
   } catch (error) {

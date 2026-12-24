@@ -177,6 +177,7 @@ export default function DataModelPage() {
             <tr><td><code>id</code></td><td>string</td><td>Used to revoke it</td></tr>
             <tr><td><code>name</code></td><td>string</td><td>Your label, e.g. &quot;docs playground&quot;</td></tr>
             <tr><td><code>prefix</code></td><td>string</td><td>First 12 chars, shown in the UI</td></tr>
+            <tr><td><code>user_id</code></td><td>string | null</td><td>Owner binding set at creation; null means no user access</td></tr>
             <tr><td><code>created_at</code> / <code>last_used_at</code></td><td>timestamp</td><td>Usage tracking</td></tr>
           </tbody>
         </table>

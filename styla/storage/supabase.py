@@ -264,13 +264,16 @@ class SupabaseStorage:
 
     # -- API keys ------------------------------------------------------------
 
-    def create_api_key(self, name: str, key_hash: str, prefix: str) -> dict[str, Any]:
+    def create_api_key(
+        self, name: str, key_hash: str, prefix: str, user_id: str | None = None
+    ) -> dict[str, Any]:
         rows = self._post(
             "api_keys",
             {
                 "name": name,
                 "key_hash": key_hash,
                 "prefix": prefix,
+                "user_id": user_id,
                 "created_at": _now(),
             },
         )
@@ -279,6 +282,7 @@ class SupabaseStorage:
             "id": row["id"],
             "name": row["name"],
             "prefix": row["prefix"],
+            "user_id": row.get("user_id"),
             "created_at": row["created_at"],
             "last_used_at": row.get("last_used_at"),
         }
@@ -286,13 +290,16 @@ class SupabaseStorage:
     def list_api_keys(self) -> list[dict[str, Any]]:
         return self._get(
             "api_keys",
-            {"select": "id,name,prefix,created_at,last_used_at", "order": "created_at.desc"},
+            {
+                "select": "id,name,prefix,user_id,created_at,last_used_at",
+                "order": "created_at.desc",
+            },
         )
 
     def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
         rows = self._get(
             "api_keys",
-            {"key_hash": f"eq.{key_hash}", "select": "id,name,prefix"},
+            {"key_hash": f"eq.{key_hash}", "select": "id,name,prefix,user_id"},
         )
         return rows[0] if rows else None
 

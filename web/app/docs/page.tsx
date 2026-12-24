@@ -91,11 +91,22 @@ export default function DocsOverviewPage() {
           </li>
           <li>
             <strong>Generated keys</strong> (<code>sty_...</code>) - created from the{" "}
-            <Link href="/docs/playground">Playground</Link>. They work on every endpoint
-            except key management.
+            <Link href="/docs/playground">Playground</Link>. When a master key creates one
+            with a <code>user_id</code>, the key can only touch that user&apos;s wardrobe,
+            profile, history and feedback. Key management stays master-only.
+          </li>
+          <li>
+            <strong>Supabase user tokens</strong> - if <code>SUPABASE_JWT_SECRET</code> is
+            configured, a signed-in user&apos;s access token works too: send it as{" "}
+            <code>Authorization: Bearer ...</code> and it only ever sees its own data.
           </li>
         </ul>
         <CodeBlock code={`X-API-Key: sty_your_key`} />
+        <p>
+          Requests are rate limited per key (or per IP for unauthenticated calls) -{" "}
+          <code>RATE_LIMIT_PER_MINUTE</code> defaults to 120 and exceeded calls get a{" "}
+          <code>429</code> with a <code>Retry-After</code> header.
+        </p>
 
         <h2>Quickstart</h2>
         <h3>1. Check that the API is up</h3>

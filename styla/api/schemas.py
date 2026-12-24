@@ -63,3 +63,8 @@ class FeedbackIn(BaseModel):
 
 class ApiKeyIn(BaseModel):
     name: str = Field("playground", min_length=1, max_length=80)
+    user_id: str | None = Field(
+        None,
+        max_length=100,
+        description="Optional owner binding: this key can only access that user's data",
+    )

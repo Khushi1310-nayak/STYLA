@@ -44,9 +44,19 @@ create table if not exists public.api_keys (
     name text not null,
     key_hash text not null unique,
     prefix text not null,
+    user_id text,
     created_at timestamptz not null default now(),
     last_used_at timestamptz
 );
+
+-- For projects created before key scoping existed:
+alter table public.api_keys add column if not exists user_id text;
+
+-- Wardrobe photo uploads (public bucket; refs are stored in
+-- wardrobe_items.image_path as full public URLs).
+insert into storage.buckets (id, name, public)
+values ('wardrobe', 'wardrobe', true)
+on conflict (id) do nothing;
 
 -- Used with the service-role key, RLS can stay off. If you ever expose the
 -- anon key to a browser client, enable RLS and add per-user policies.

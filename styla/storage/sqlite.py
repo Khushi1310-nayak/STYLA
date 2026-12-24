@@ -55,9 +55,9 @@ CREATE TABLE IF NOT EXISTS api_keys (
     name TEXT NOT NULL,
     key_hash TEXT NOT NULL UNIQUE,
     prefix TEXT NOT NULL,
+    user_id TEXT,
     created_at TEXT NOT NULL,
-    last_used_at TEXT,
-    revoked_at TEXT
+    last_used_at TEXT
 );
 """
 
@@ -77,6 +77,11 @@ class SQLiteStorage:
         self._lock = threading.Lock()
         with self._lock:
             self._conn.executescript(SCHEMA)
+            columns = {
+                row[1] for row in self._conn.execute("PRAGMA table_info(api_keys)")
+            }
+            if "user_id" not in columns:
+                self._conn.execute("ALTER TABLE api_keys ADD COLUMN user_id TEXT")
             self._conn.commit()
 
     def close(self) -> None:
@@ -263,19 +268,23 @@ class SQLiteStorage:
 
     # -- API keys --------------------------------------------------------
 
-    def create_api_key(self, name: str, key_hash: str, prefix: str) -> dict[str, Any]:
+    def create_api_key(
+        self, name: str, key_hash: str, prefix: str, user_id: str | None = None
+    ) -> dict[str, Any]:
         key_id = uuid.uuid4().hex
         created_at = _now()
         with self._lock:
             self._conn.execute(
-                "INSERT INTO api_keys (id, name, key_hash, prefix, created_at) VALUES (?, ?, ?, ?, ?)",
-                (key_id, name, key_hash, prefix, created_at),
+                "INSERT INTO api_keys (id, name, key_hash, prefix, user_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (key_id, name, key_hash, prefix, user_id, created_at),
             )
             self._conn.commit()
         return {
             "id": key_id,
             "name": name,
             "prefix": prefix,
+            "user_id": user_id,
             "created_at": created_at,
             "last_used_at": None,
         }
@@ -283,7 +292,7 @@ class SQLiteStorage:
     def list_api_keys(self) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, name, prefix, created_at, last_used_at "
+                "SELECT id, name, prefix, user_id, created_at, last_used_at "
                 "FROM api_keys ORDER BY created_at DESC"
             ).fetchall()
         return [dict(row) for row in rows]
@@ -291,7 +300,7 @@ class SQLiteStorage:
     def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT id, name, prefix FROM api_keys WHERE key_hash = ?",
+                "SELECT id, name, prefix, user_id FROM api_keys WHERE key_hash = ?",
                 (key_hash,),
             ).fetchone()
         return dict(row) if row else None

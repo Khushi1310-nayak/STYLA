@@ -48,7 +48,9 @@ class Storage(Protocol):
 
     # -- API keys ---------------------------------------------------------
 
-    def create_api_key(self, name: str, key_hash: str, prefix: str) -> dict[str, Any]: ...
+    def create_api_key(
+        self, name: str, key_hash: str, prefix: str, user_id: str | None = None
+    ) -> dict[str, Any]: ...
 
     def list_api_keys(self) -> list[dict[str, Any]]: ...
 

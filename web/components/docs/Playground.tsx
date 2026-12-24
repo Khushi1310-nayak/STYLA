@@ -55,7 +55,8 @@ export function Playground() {
       const res = await fetch("/api/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "docs playground" }),
+        // Bound to the demo user: this key can only touch that user's data.
+        body: JSON.stringify({ name: "docs playground", user_id: "demo" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not create a key");

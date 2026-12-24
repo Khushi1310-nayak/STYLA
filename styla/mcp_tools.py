@@ -12,13 +12,15 @@ from typing import Any
 
 from styla.agents.wardrobe_vision import WardrobeVisionAgent
 from styla.config import get_env
+from styla.image_validation import ImageValidationError, validate_image_bytes
+from styla.media import LocalMediaStore, build_media_store
 from styla.memory import SessionMemory
 from styla.models import WardrobeItem
 from styla.orchestrator import StylaOrchestrator
 from styla.preferences import build_preference_context
 from styla.storage import Storage
 from styla.tools.llm import LLMClient
-from styla.uploads import MAX_IMAGE_BYTES, MIME_BY_EXTENSION, save_upload
+from styla.uploads import MAX_IMAGE_BYTES, MIME_BY_EXTENSION
 
 
 class StylaTools:
@@ -76,9 +78,18 @@ class StylaTools:
         if len(data) > MAX_IMAGE_BYTES:
             return {"error": "Image too large (max 10 MB)"}
 
+        try:
+            mime_type = validate_image_bytes(data, mime_type)
+        except ImageValidationError as exc:
+            return {"error": str(exc)}
+
         profile = self.storage.get_or_create_user(user_id)
-        directory = Path(uploads_dir or get_env("UPLOADS_DIR", "uploads"))
-        filename = save_upload(data, mime_type, directory)
+        store = (
+            LocalMediaStore(Path(uploads_dir))
+            if uploads_dir
+            else build_media_store(Path(get_env("UPLOADS_DIR", "uploads")))
+        )
+        ref = store.save(data, mime_type)
 
         memory = SessionMemory()
         memory.register_profile(profile)
@@ -86,9 +97,9 @@ class StylaTools:
         try:
             draft = agent.run(data, mime_type=mime_type)
         except Exception as exc:
-            (directory / filename).unlink(missing_ok=True)
+            store.delete(ref)
             return {"error": f"Vision tagging unavailable: {exc}"}
-        return {**draft, "image_path": filename}
+        return {**draft, "image_path": ref}
 
     # -- profile ---------------------------------------------------------
 
