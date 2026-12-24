@@ -1,0 +1,13 @@
+.git
+.venv
+venv
+.env
+.env.local
+*.db
+*.db-journal
+dist
+uploads
+web
+notebooks
+__pycache__
+.pytest_cache

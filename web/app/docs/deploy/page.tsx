@@ -84,7 +84,7 @@ export default function DeployPage() {
           idempotent.
         </p>
 
-        <h2 id="render">4. API on Render</h2>
+        <h2 id="render">4. API on Render (or Fly.io)</h2>
         <ol>
           <li>render.com → New → Web Service → connect the repository.</li>
           <li>Runtime Python, Build Command <code>pip install -e .</code>.</li>
@@ -94,6 +94,14 @@ export default function DeployPage() {
           </li>
           <li>Add the backend environment variables above.</li>
         </ol>
+        <p>
+          Prefer always-on over free-and-sleepy? The repo also ships a{" "}
+          <code>Dockerfile</code> and <code>fly.toml</code> for Fly.io: install flyctl, run{" "}
+          <code>fly auth login</code>, <code>fly apps create</code> with a unique name,{" "}
+          <code>fly secrets set</code> with the same variables, then{" "}
+          <code>fly deploy</code>. Fly&apos;s smallest machine is about $2/month (card
+          required); Render&apos;s free tier sleeps after ~15 idle minutes.
+        </p>
 
         <h2 id="vercel">5. Web UI on Vercel</h2>
         <ol>
