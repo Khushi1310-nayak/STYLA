@@ -4,7 +4,7 @@ import { CodeBlock } from "@/components/docs/CodeBlock";
 
 export const metadata: Metadata = {
   title: "Deploy & self-host - STYLA",
-  description: "Run STYLA locally or deploy it: Supabase, Render for the API, Vercel for the web UI.",
+  description: "Run STYLA locally or deploy it: one combined container on Cloud Run or Hugging Face Spaces, backed by Supabase.",
 };
 
 const LOCAL_API = `pip install -e .
@@ -52,8 +52,9 @@ export default function DeployPage() {
           Deploy &amp; self-host<span>.</span>
         </h1>
         <p className="docpage__lead">
-          Run it on your laptop, or put the API on Render and the UI on Vercel - all on free
-          tiers, with Supabase holding the data.
+          Run it on your laptop, or deploy one combined container - web UI and API behind
+          a single URL - on Google Cloud Run or Hugging Face Spaces, both free within
+          limits, with Supabase holding the data.
         </p>
       </header>
 
@@ -84,55 +85,63 @@ export default function DeployPage() {
           idempotent.
         </p>
 
-        <h2 id="render">4. API on Render (or Fly.io)</h2>
-        <ol>
-          <li>render.com → New → Web Service → connect the repository.</li>
-          <li>Runtime Python, Build Command <code>pip install -e .</code>.</li>
-          <li>
-            Start Command:
-            <CodeBlock code={RENDER_START} language="bash" />
-          </li>
-          <li>Add the backend environment variables above.</li>
-        </ol>
+        <h2 id="container">4. One container, one link (Cloud Run or Spaces)</h2>
         <p>
-          Prefer always-on over free-and-sleepy? The repo also ships a{" "}
-          <code>Dockerfile</code> and <code>fly.toml</code> for Fly.io: install flyctl, run{" "}
-          <code>fly auth login</code>, <code>fly apps create</code> with a unique name,{" "}
-          <code>fly secrets set</code> with the same variables, then{" "}
-          <code>fly deploy</code>. Fly&apos;s smallest machine is about $2/month (card
-          required); Render&apos;s free tier sleeps after ~15 idle minutes.
+          The repo&apos;s <code>Dockerfile</code> builds one image containing both
+          processes: the Next.js server listens on <code>$PORT</code> and proxies{" "}
+          <code>/api/*</code> server-side, while <code>/health</code>,{" "}
+          <code>/stylize</code>, <code>/users/*</code>, <code>/keys/*</code> and{" "}
+          <code>/feedback</code> are rewritten to the internal FastAPI server. One URL
+          serves the site, the docs, the playground and the API itself.
+        </p>
+        <p>
+          <strong>Google Cloud Run (free within limits).</strong> Link a billing account
+          (usage inside the free tier - 2M requests/month - is $0), pick region{" "}
+          <code>asia-south1</code> (Mumbai), deploy from the repo Dockerfile, and set the
+          backend environment variables plus <code>STYLA_API_KEY</code>. Memory 1GiB
+          minimum is comfortable; CPU can stay at the default.
+        </p>
+        <p>
+          <strong>Hugging Face Spaces (free CPU).</strong> Create a Docker Space, push
+          this repo into it (or point a Space at it), and set the same variables as Space
+          secrets. The free CPU Basic tier (2 vCPU) runs both processes; the Space sleeps
+          when idle and wakes on the first request.
+        </p>
+        <p>
+          Either way, set <code>STYLA_API_KEY</code> (the master key), the provider keys
+          and the Supabase variables from section 2. <code>STYLA_API_URL</code> is
+          internal in this setup and defaults to{" "}
+          <code>http://127.0.0.1:8000</code> - the Dockerfile already sets it.
         </p>
 
-        <h2 id="vercel">5. Web UI on Vercel</h2>
-        <ol>
-          <li>vercel.com → Add New → Project → import the repository.</li>
-          <li>
-            Set <strong>Root Directory</strong> to <code>web</code> (Next.js is detected).
-          </li>
-          <li>
-            Add <code>STYLA_API_URL</code> (the Render URL) and <code>STYLA_API_KEY</code>.
-          </li>
-          <li>Deploy.</li>
-        </ol>
-
-        <h2 id="verify">6. Close the loop</h2>
+        <h2 id="split">5. Alternative: split deploy</h2>
         <p>
-          Set the API&apos;s <code>CORS_ORIGINS</code> to the exact Vercel URL, redeploy the
-          API, then open <code>https://your-app.vercel.app/docs</code> → Playground →
-          generate a key → run <code>GET /health</code>. A <code>200</code> with{" "}
-          <code>storage: SupabaseStorage</code> means everything is wired.
+          Prefer the classic two-service setup? Deploy the API anywhere Python runs
+          (Render, Fly.io - the start command is{" "}
+          <code>uvicorn styla.api.app:build_default_app --factory</code>) and the web app
+          on Vercel with Root Directory <code>web</code>, then set the API&apos;s{" "}
+          <code>CORS_ORIGINS</code> to the exact Vercel domain and redeploy the API.
+        </p>
+        <CodeBlock code={RENDER_START} language="bash" />
+
+        <h2 id="verify">6. Verify</h2>
+        <p>
+          Open your app URL → <code>/docs</code> → Playground → generate a key → run{" "}
+          <code>GET /health</code>. A <code>200</code> with{" "}
+          <code>storage: SupabaseStorage</code> and all four providers means everything is
+          wired. Then seed the studio wardrobe and style one outfit.
         </p>
 
         <h2 id="gotchas">Gotchas</h2>
         <ul>
           <li>
-            Render&apos;s free tier sleeps after ~15 minutes idle - the first request warms
-            it up in ~50 seconds.
+            Free tiers sleep (Render, Spaces) - the first request after idle can take
+            ~50 seconds while the container wakes.
           </li>
           <li>
-            Wardrobe photos are written to local disk (<code>UPLOADS_DIR</code>), which is
-            ephemeral on Render. Move uploads to Supabase Storage before relying on them in
-            production.
+            Container disks are ephemeral. Wardrobe photos go to Supabase Storage when
+            Supabase is configured; the local <code>UPLOADS_DIR</code> fallback is only
+            for offline development.
           </li>
           <li>
             Never commit <code>.env</code> or <code>web/.env.local</code> - they are

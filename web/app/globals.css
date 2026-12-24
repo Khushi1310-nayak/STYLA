@@ -3,6 +3,8 @@
    ============================================================ */
 
 :root {
+  --font-serif: "Fraunces Variable", Georgia, serif;
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
   --paper: #f4eee2;
   --paper-2: #eae0cd;
   --paper-card: #fbf7ee;

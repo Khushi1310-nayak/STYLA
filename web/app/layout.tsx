@@ -1,22 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
+// Self-hosted variable fonts - no Google Fonts fetch at build or runtime.
+import "@fontsource-variable/fraunces";
+import "@fontsource-variable/manrope";
+
 import "./globals.css";
-
-const serif = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-serif",
-  display: "swap",
-});
-
-const sans = Manrope({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "STYLA - The Multi-Agent Atelier",
@@ -39,7 +30,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${serif.variable} ${sans.variable}`}>
+      <body>
         {children}
         <ServiceWorkerRegister />
         <div className="grain" aria-hidden="true" />
