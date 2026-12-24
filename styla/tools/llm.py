@@ -32,12 +32,15 @@ GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 OPENAI_COMPATIBLE_BASE_URLS = {
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
+    # Cloudflare's base URL needs the account id, resolved at call time.
+    "cloudflare": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
 }
 
 DEFAULT_MODELS = {
     "gemini": "gemini-flash-latest",  # alias - always points at the current Flash model
     "groq": "openai/gpt-oss-120b",
     "openrouter": "nvidia/nemotron-3.5-lightning:free",
+    "cloudflare": "@cf/mistralai/mistral-small-3.1-24b-instruct",
 }
 
 # Vision-capable stand-ins used by complete_vision() when the provider's text
@@ -47,12 +50,14 @@ DEFAULT_MODELS = {
 DEFAULT_VISION_MODELS = {
     "gemini": "gemini-flash-latest",
     "openrouter": "google/gemma-4-31b-it:free",
+    "cloudflare": "@cf/mistralai/mistral-small-3.1-24b-instruct",
 }
 
 API_KEY_ENV = {
     "gemini": "GEMINI_API_KEY",
     "groq": "GROQ_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_TOKEN",
 }
 
 _JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
@@ -308,6 +313,11 @@ class LLMClient:
         model: str | None = None,
     ) -> str:
         base_url = OPENAI_COMPATIBLE_BASE_URLS[provider.name]
+        if "{account_id}" in base_url:
+            account_id = get_env("CLOUDFLARE_ACCOUNT_ID")
+            if not account_id:
+                raise LLMError("CLOUDFLARE_ACCOUNT_ID is not configured")
+            base_url = base_url.format(account_id=account_id)
         messages = []
         if system:
             messages.append({"role": "system", "content": system})

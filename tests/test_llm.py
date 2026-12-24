@@ -41,6 +41,20 @@ def test_complete_vision_uses_vision_model_override(monkeypatch):
     assert captured["image"] == (b"img", "image/png")
 
 
+def test_from_env_includes_cloudflare(monkeypatch):
+    from styla.tools.llm import LLMClient
+
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "cloudflare")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "cf-token")
+    monkeypatch.delenv("CLOUDFLARE_MODEL", raising=False)
+
+    client = LLMClient.from_env()
+
+    assert client is not None
+    assert client.provider_names == ["cloudflare"]
+    assert client.providers[0].model == "@cf/mistralai/mistral-small-3.1-24b-instruct"
+
+
 def test_circuit_breaker_skips_failing_provider():
     from styla.tools.llm import LLMClient, ProviderConfig
 
