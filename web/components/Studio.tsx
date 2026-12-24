@@ -3,10 +3,18 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { OutfitCard } from "@/components/OutfitCard";
+import { StyleProfilePanel } from "@/components/StyleProfilePanel";
 import { StylingLoader } from "@/components/StylingLoader";
 import { WardrobePanel } from "@/components/WardrobePanel";
-import type { StylizeResponse, WardrobeItem } from "@/lib/types";
+import type {
+  HistoryEntry,
+  StylizeResponse,
+  UserProfile,
+  WardrobeItem,
+  WardrobeScanDraft,
+} from "@/lib/types";
 
 const USER_ID = "studio";
 
@@ -46,6 +54,10 @@ export function Studio() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<StylizeResponse | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [ratedRating, setRatedRating] = useState<1 | -1 | null>(null);
 
   const loadWardrobe = useCallback(async () => {
     setWardrobeLoading(true);
@@ -59,9 +71,99 @@ export function Studio() {
     }
   }, []);
 
+  const loadProfile = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/profile?user_id=${USER_ID}`);
+      if (response.ok) setProfile((await response.json()) as UserProfile);
+    } catch {
+      // Profile is optional context; styling still works without it.
+    }
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const response = await fetch(`/api/history?user_id=${USER_ID}&limit=10`);
+      if (response.ok) setHistory((await response.json()) as HistoryEntry[]);
+    } catch {
+      // History is supplementary; the studio still works.
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadWardrobe();
-  }, [loadWardrobe]);
+    void loadProfile();
+    void loadHistory();
+  }, [loadWardrobe, loadProfile, loadHistory]);
+
+  const saveProfile = useCallback(
+    async (update: {
+      preferred_colors: string[];
+      disliked_items: string[];
+      body_shape: string | null;
+    }) => {
+      const response = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: USER_ID, ...update }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not save your profile.");
+      setProfile(data as UserProfile);
+    },
+    [],
+  );
+
+  const scanWardrobeFile = useCallback(async (file: File): Promise<WardrobeScanDraft> => {
+    const form = new FormData();
+    form.append("user_id", USER_ID);
+    form.append("file", file);
+    const response = await fetch("/api/wardrobe/scan", { method: "POST", body: form });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error ?? "The atelier could not read that photo.");
+    }
+    return data as WardrobeScanDraft;
+  }, []);
+
+  const saveScannedItem = useCallback(
+    async (item: Omit<WardrobeItem, "id">) => {
+      const response = await fetch("/api/wardrobe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: USER_ID, item }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not save that piece.");
+      await loadWardrobe();
+    },
+    [loadWardrobe],
+  );
+
+  const rateOutfit = useCallback(
+    async (rating: 1 | -1) => {
+      if (!result || ratedRating) return;
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: USER_ID,
+          outfit_id: result.outfit_id,
+          rating,
+          comment: "",
+        }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error ?? "Could not save your feedback.");
+      }
+      setRatedRating(rating);
+      void loadHistory();
+    },
+    [result, ratedRating, loadHistory],
+  );
 
   const seedWardrobe = useCallback(async () => {
     setSeeding(true);
@@ -91,6 +193,7 @@ export function Studio() {
     setLoading(true);
     setError(null);
     setResult(null);
+    setRatedRating(null);
     try {
       const [response] = await Promise.all([
         fetch("/api/stylize", {
@@ -109,12 +212,13 @@ export function Studio() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "The atelier could not finish that look.");
       setResult(data as StylizeResponse);
+      void loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
-  }, [occasion, temperature, city]);
+  }, [occasion, temperature, city, loadHistory]);
 
   return (
     <div className="studio">
@@ -175,12 +279,16 @@ export function Studio() {
             />
           </div>
 
+          <StyleProfilePanel profile={profile} onSave={saveProfile} />
+
           <WardrobePanel
             items={wardrobe}
             loading={wardrobeLoading}
             seeding={seeding}
             onSeed={seedWardrobe}
             onRemove={removeItem}
+            onScan={scanWardrobeFile}
+            onSaveScanned={saveScannedItem}
           />
 
           <button
@@ -233,6 +341,8 @@ export function Studio() {
                       index={index}
                       evaluation={result.evaluation}
                       wardrobe={wardrobe}
+                      onRate={rateOutfit}
+                      ratedRating={ratedRating}
                     />
                   ))}
                 </div>
@@ -250,6 +360,13 @@ export function Studio() {
           </AnimatePresence>
         </section>
       </div>
+
+      <HistoryPanel
+        entries={history}
+        wardrobe={wardrobe}
+        loading={historyLoading}
+        onRefresh={loadHistory}
+      />
     </div>
   );
 }

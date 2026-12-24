@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 
 import { colorHex } from "@/lib/colors";
+import { mediaUrl } from "@/components/WardrobePanel";
 import type { Evaluation, OutfitCandidate, WardrobeItem } from "@/lib/types";
 
 type Props = {
@@ -10,6 +11,8 @@ type Props = {
   index: number;
   evaluation: Evaluation;
   wardrobe: WardrobeItem[];
+  onRate?: (rating: 1 | -1) => Promise<void>;
+  ratedRating?: 1 | -1 | null;
 };
 
 function clean(value: string): string {
@@ -21,14 +24,25 @@ function isWinnerLook(winner: string | null, desc: string): boolean {
   return clean(winner).includes(clean(desc));
 }
 
-export function OutfitCard({ candidate, index, evaluation, wardrobe }: Props) {
+export function OutfitCard({
+  candidate,
+  index,
+  evaluation,
+  wardrobe,
+  onRate,
+  ratedRating,
+}: Props) {
   const winner = isWinnerLook(evaluation.winner, candidate.desc);
   const itemById = new Map(wardrobe.map((item) => [item.id, item]));
+  const byLabel = new Map(
+    wardrobe.map((item) => [item.label.toLowerCase(), item]),
+  );
   const pieces = candidate.desc.split(", ").map((label, pieceIndex) => {
-    const item = candidate.items[pieceIndex]
-      ? itemById.get(candidate.items[pieceIndex])
-      : undefined;
-    return { label, color: item?.color ?? "" };
+    const item =
+      (candidate.items[pieceIndex]
+        ? itemById.get(candidate.items[pieceIndex])
+        : undefined) ?? byLabel.get(label.toLowerCase());
+    return { label, color: item?.color ?? "", image: mediaUrl(item?.image_path ?? null) };
   });
 
   return (
@@ -48,9 +62,12 @@ export function OutfitCard({ candidate, index, evaluation, wardrobe }: Props) {
       <ul className="look__pieces">
         {pieces.map((piece) => (
           <li key={piece.label}>
-            {piece.color && (
+            {piece.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="look__thumb" src={piece.image} alt="" loading="lazy" />
+            ) : piece.color ? (
               <span className="dot" style={{ background: colorHex(piece.color) }} aria-hidden="true" />
-            )}
+            ) : null}
             {piece.label}
           </li>
         ))}
@@ -69,6 +86,28 @@ export function OutfitCard({ candidate, index, evaluation, wardrobe }: Props) {
       )}
 
       {candidate.rationale && <p className="look__why">{candidate.rationale}</p>}
+
+      {onRate && (
+        <footer className="look__feedback">
+          {ratedRating ? (
+            <span className="look__rated">
+              {ratedRating === 1 ? "Kept. The atelier takes note." : "Noted - we will steer away."}
+            </span>
+          ) : (
+            <>
+              <span className="label">Would you wear it?</span>
+              <span className="look__ratebuttons">
+                <button type="button" aria-label="Like this outfit" onClick={() => void onRate(1)}>
+                  👍
+                </button>
+                <button type="button" aria-label="Dislike this outfit" onClick={() => void onRate(-1)}>
+                  👎
+                </button>
+              </span>
+            </>
+          )}
+        </footer>
+      )}
 
       {winner && typeof evaluation.confidence === "number" && (
         <div className="look__meter">

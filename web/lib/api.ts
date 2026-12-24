@@ -13,14 +13,17 @@ export class BackendError extends Error {
 /** Server-side fetch to the STYLA FastAPI backend (never exposed to the browser). */
 export async function backend<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const isFormData =
+    typeof FormData !== "undefined" && init?.body instanceof FormData;
+  const headers = new Headers(init?.headers);
+  if (!isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  headers.set("X-API-Key", API_KEY);
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Key": API_KEY,
-        ...(init?.headers ?? {}),
-      },
+      headers,
       cache: "no-store",
     });
   } catch {

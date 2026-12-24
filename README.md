@@ -309,7 +309,10 @@ python scripts/check_vision.py photo.jpg --provider gemini
 - [x] MCP server with the full tool surface
 - [x] Feedback loop and evaluation harness
 - [x] Agent skill published on Agensi
-- [ ] Camera upload flow in the web studio (backend ready)
+- [x] Camera upload flow in the web studio (mobile capture + desktop picker, scan → confirm)
+- [x] Wardrobe photo gallery and outfit feedback (👍/👎) in the studio
+- [x] Outfit history view and style-profile moodboard in the studio
+- [x] PWA service worker (offline shell, production only)
 - [ ] Supabase Storage for wardrobe images
 - [ ] Public deployment (Vercel + Render/Cloud Run)
 - [ ] Virtual try-on / outfit image generation

@@ -72,7 +72,12 @@ def test_wardrobe_validation(client):
     assert response.status_code == 422
 
 
-def test_profile_update(client):
+def test_profile_get_and_update(client):
+    empty = client.get("/users/u1/profile", headers=AUTH)
+    assert empty.status_code == 200
+    assert empty.json()["preferred_colors"] == []
+    assert empty.json()["wardrobe_size"] == 0
+
     response = client.put(
         "/users/u1/profile",
         json={"preferred_colors": ["blue"], "body_shape": "apple"},
@@ -82,6 +87,10 @@ def test_profile_update(client):
     body = response.json()
     assert body["preferred_colors"] == ["blue"]
     assert body["body_shape"] == "apple"
+
+    fetched = client.get("/users/u1/profile", headers=AUTH).json()
+    assert fetched["preferred_colors"] == ["blue"]
+    assert fetched["body_shape"] == "apple"
 
 
 def test_stylize_history_feedback(client):

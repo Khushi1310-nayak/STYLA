@@ -198,6 +198,17 @@ def create_app(
 
     # -- profile -------------------------------------------------------
 
+    @protected.get("/users/{user_id}/profile", response_model=ProfileOut)
+    def get_profile(user_id: str, request: Request) -> ProfileOut:
+        profile = request.app.state.storage.get_or_create_user(user_id)
+        return ProfileOut(
+            user_id=profile.user_id,
+            preferred_colors=profile.preferred_colors,
+            disliked_items=profile.disliked_items,
+            body_shape=profile.body_shape,
+            wardrobe_size=len(profile.wardrobe),
+        )
+
     @protected.put("/users/{user_id}/profile", response_model=ProfileOut)
     def update_profile(
         user_id: str, update: ProfileUpdate, request: Request

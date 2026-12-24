@@ -25,6 +25,33 @@ export type Evaluation = {
   source: "llm" | "heuristic";
 };
 
+export type WardrobeScanDraft = {
+  label: string;
+  category: string;
+  color: string;
+  season_tags: string[];
+  formality: number;
+  confidence: number;
+  image_path: string;
+};
+
+export type UserProfile = {
+  user_id: string;
+  preferred_colors: string[];
+  disliked_items: string[];
+  body_shape: string | null;
+  wardrobe_size: number;
+};
+
+export type HistoryEntry = {
+  outfit_id: number;
+  event_type: string;
+  temp_c: number | null;
+  created_at: string;
+  candidates: OutfitCandidate[];
+  evaluation: Evaluation;
+};
+
 export type StylizeResponse = {
   outfit_id: number;
   final_recommendations: OutfitCandidate[];
