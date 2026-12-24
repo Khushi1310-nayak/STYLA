@@ -22,6 +22,25 @@ def test_extract_json_invalid_raises():
         extract_json("no json here")
 
 
+def test_complete_vision_uses_vision_model_override(monkeypatch):
+    from styla.tools.llm import LLMClient, ProviderConfig
+
+    captured: dict = {}
+
+    class VisionClient(LLMClient):
+        def _call(self, provider, prompt, *, system, temperature, max_tokens, image=None, model=None):
+            captured["model"] = model
+            captured["image"] = image
+            return "ok"
+
+    monkeypatch.setenv("OPENROUTER_VISION_MODEL", "vision/model:free")
+    client = VisionClient([ProviderConfig("openrouter", "k", "text/model:free")])
+
+    assert client.complete_vision("describe", b"img", "image/png") == "ok"
+    assert captured["model"] == "vision/model:free"
+    assert captured["image"] == (b"img", "image/png")
+
+
 def test_circuit_breaker_skips_failing_provider():
     from styla.tools.llm import LLMClient, ProviderConfig
 

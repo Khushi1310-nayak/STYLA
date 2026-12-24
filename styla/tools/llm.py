@@ -40,6 +40,15 @@ DEFAULT_MODELS = {
     "openrouter": "nvidia/nemotron-3.5-lightning:free",
 }
 
+# Vision-capable stand-ins used by complete_vision() when the provider's text
+# model cannot read images. Override per provider with e.g.
+# OPENROUTER_VISION_MODEL=... in .env (Groq has no vision model on this
+# account, so it keeps its text model and simply fails over).
+DEFAULT_VISION_MODELS = {
+    "gemini": "gemini-flash-latest",
+    "openrouter": "google/gemma-4-31b-it:free",
+}
+
 API_KEY_ENV = {
     "gemini": "GEMINI_API_KEY",
     "groq": "GROQ_API_KEY",
@@ -151,20 +160,26 @@ class LLMClient:
     ) -> str:
         """Like ``complete`` but sends an image alongside the prompt.
 
-        Vision support depends on the model: Gemini Flash handles images out
-        of the box; for the OpenAI-compatible providers pick a vision-capable
-        model in GROQ_MODEL / OPENROUTER_MODEL.
+        Vision support depends on the model: providers use a vision-capable
+        stand-in (see DEFAULT_VISION_MODELS) so the text model can stay fast
+        and cheap. Override any provider with e.g. OPENROUTER_VISION_MODEL.
         """
-        return self._run_with_fallback(
-            lambda provider: self._call(
+        def call(provider: ProviderConfig) -> str:
+            model = get_env(
+                f"{provider.name.upper()}_VISION_MODEL",
+                DEFAULT_VISION_MODELS.get(provider.name, provider.model),
+            )
+            return self._call(
                 provider,
                 prompt,
                 system=system,
                 temperature=temperature,
                 max_tokens=max_tokens,
                 image=(image_bytes, mime_type),
+                model=model,
             )
-        )
+
+        return self._run_with_fallback(call)
 
     # -- provider implementations -------------------------------------
 
@@ -205,6 +220,7 @@ class LLMClient:
         temperature: float,
         max_tokens: int,
         image: tuple[bytes, str] | None = None,
+        model: str | None = None,
     ) -> str:
         if provider.name == "gemini":
             return self._call_gemini(
@@ -214,6 +230,7 @@ class LLMClient:
                 temperature=temperature,
                 max_tokens=max_tokens,
                 image=image,
+                model=model,
             )
         return self._call_openai_compatible(
             provider,
@@ -222,6 +239,7 @@ class LLMClient:
             temperature=temperature,
             max_tokens=max_tokens,
             image=image,
+            model=model,
         )
 
     def _call_gemini(
@@ -233,8 +251,9 @@ class LLMClient:
         temperature: float,
         max_tokens: int,
         image: tuple[bytes, str] | None = None,
+        model: str | None = None,
     ) -> str:
-        url = f"{GEMINI_BASE_URL}/models/{provider.model}:generateContent"
+        url = f"{GEMINI_BASE_URL}/models/{model or provider.model}:generateContent"
         generation_config: dict[str, Any] = {
             "temperature": temperature,
             "maxOutputTokens": max_tokens,
@@ -286,6 +305,7 @@ class LLMClient:
         temperature: float,
         max_tokens: int,
         image: tuple[bytes, str] | None = None,
+        model: str | None = None,
     ) -> str:
         base_url = OPENAI_COMPATIBLE_BASE_URLS[provider.name]
         messages = []
@@ -307,7 +327,7 @@ class LLMClient:
         response = requests.post(
             f"{base_url}/chat/completions",
             json={
-                "model": provider.model,
+                "model": model or provider.model,
                 "messages": messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
