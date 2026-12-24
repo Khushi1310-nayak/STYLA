@@ -108,6 +108,15 @@ export default function DeployPage() {
           when idle and wakes on the first request.
         </p>
         <p>
+          <strong>Oracle Cloud Always Free VM (truly $0).</strong> Create an Always Free
+          Ampere A1 instance (Ubuntu, ARM64) in your home region, open ports 22 and 80 in
+          the VCN security list, then on the VM: install Docker, clone this repo, copy{" "}
+          <code>.env.vm.example</code> to <code>.env.vm</code> with your keys, and run{" "}
+          <code>docker compose up -d --build</code>. The app serves on{" "}
+          <code>http://&lt;public-ip&gt;/</code> - add a domain and Caddy later if you want
+          HTTPS.
+        </p>
+        <p>
           Either way, set <code>STYLA_API_KEY</code> (the master key), the provider keys
           and the Supabase variables from section 2. <code>STYLA_API_URL</code> is
           internal in this setup and defaults to{" "}
