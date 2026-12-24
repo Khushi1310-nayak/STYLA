@@ -3,7 +3,9 @@
 Callers resolve to one of:
 - ``master``  - the STYLA_API_KEY from the environment (full access)
 - ``api_key`` - a generated key (optionally bound to one user_id)
-- ``user``    - a Supabase Auth access token (HS256 JWT, sub = user id)
+- ``user``    - a Supabase Auth access token (sub = user id), verified either
+  with the legacy HS256 JWT secret or, for projects on the new signing keys,
+  via the project's ES256 JWKS endpoint.
 """
 
 from __future__ import annotations
@@ -12,9 +14,17 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any
+
+import requests
+
+logger = logging.getLogger("STYLA.auth")
+
+JWKS_TTL_SECONDS = 3600
+_jwks_cache: dict[str, tuple[dict[str, Any], float]] = {}
 
 
 @dataclass(frozen=True)
@@ -40,14 +50,72 @@ def _b64url_decode(segment: str) -> bytes:
     return base64.urlsafe_b64decode(segment + padding)
 
 
-def verify_supabase_jwt(token: str, secret: str, *, now: float | None = None) -> dict[str, Any] | None:
-    """Verify a Supabase Auth access token (HS256).
+def _b64url_to_int(segment: str) -> int:
+    return int.from_bytes(_b64url_decode(segment), "big")
 
-    Returns the claims when the signature, expiry and audience are valid,
-    otherwise None. The project JWT secret lives in Supabase dashboard ->
-    Project Settings -> API -> JWT Secret.
+
+def _fetch_jwk(jwks_url: str, kid: str) -> dict[str, Any] | None:
+    cached = _jwks_cache.get(kid)
+    if cached and time.time() - cached[1] < JWKS_TTL_SECONDS:
+        return cached[0]
+    try:
+        response = requests.get(jwks_url, timeout=10)
+        response.raise_for_status()
+        keys = response.json().get("keys", [])
+    except Exception as exc:
+        logger.warning("Could not fetch JWKS from %s: %s", jwks_url, exc)
+        return cached[0] if cached else None
+    for key in keys:
+        if key.get("kid"):
+            _jwks_cache[key["kid"]] = (key, time.time())
+    entry = _jwks_cache.get(kid)
+    return entry[0] if entry else None
+
+
+def _verify_es256(signing_input: bytes, signature: bytes, jwk: dict[str, Any]) -> bool:
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+        from cryptography.hazmat.primitives import hashes
+
+        if jwk.get("kty") != "EC":
+            return False
+        public_numbers = ec.EllipticCurvePublicNumbers(
+            _b64url_to_int(jwk["x"]),
+            _b64url_to_int(jwk["y"]),
+            ec.SECP256R1(),
+        )
+        public_key = public_numbers.public_key()
+        if len(signature) != 64:
+            return False
+        r = int.from_bytes(signature[:32], "big")
+        s = int.from_bytes(signature[32:], "big")
+        der_signature = encode_dss_signature(r, s)
+        public_key.verify(der_signature, signing_input, ec.ECDSA(hashes.SHA256()))
+        return True
+    except InvalidSignature:
+        return False
+    except Exception as exc:
+        logger.warning("ES256 verification error: %s", exc)
+        return False
+
+
+def verify_supabase_jwt(
+    token: str,
+    secret: str = "",
+    *,
+    jwks_url: str | None = None,
+    jwks_keys: list[dict[str, Any]] | None = None,
+    now: float | None = None,
+) -> dict[str, Any] | None:
+    """Verify a Supabase Auth access token.
+
+    HS256 projects verify with the legacy JWT secret; ES256 projects (the
+    current default) verify against the project's JWKS. Returns the claims
+    when signature, expiry and audience are valid, otherwise None.
     """
-    if not secret or token.count(".") != 2:
+    if token.count(".") != 2:
         return None
     header_segment, payload_segment, signature_segment = token.split(".")
     try:
@@ -56,12 +124,25 @@ def verify_supabase_jwt(token: str, secret: str, *, now: float | None = None) ->
         signature = _b64url_decode(signature_segment)
     except Exception:
         return None
-    if header.get("alg") != "HS256":
-        return None
 
     signing_input = f"{header_segment}.{payload_segment}".encode("ascii")
-    expected = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
-    if not hmac.compare_digest(expected, signature):
+    alg = header.get("alg")
+    if alg == "HS256":
+        if not secret:
+            return None
+        expected = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, signature):
+            return None
+    elif alg == "ES256":
+        kid = str(header.get("kid") or "")
+        jwk = None
+        if jwks_keys:
+            jwk = next((k for k in jwks_keys if k.get("kid") == kid or not kid), None)
+        elif jwks_url and kid:
+            jwk = _fetch_jwk(jwks_url, kid)
+        if jwk is None or not _verify_es256(signing_input, signature, jwk):
+            return None
+    else:
         return None
 
     current = now if now is not None else time.time()

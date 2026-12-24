@@ -74,6 +74,39 @@ def test_jwt_rejects_bad_signature_and_expiry():
     assert verify_supabase_jwt(make_jwt("u"), "") is None
 
 
+def test_jwt_es256_roundtrip():
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    numbers = private_key.public_key().public_numbers()
+
+    def b64u(value: int) -> str:
+        raw = value.to_bytes(32, "big")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    jwk = {"kid": "test-key-1", "kty": "EC", "crv": "P-256", "x": b64u(numbers.x), "y": b64u(numbers.y)}
+
+    def segment(data: dict) -> str:
+        raw = json.dumps(data, separators=(",", ":")).encode()
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    header = segment({"alg": "ES256", "kid": "test-key-1", "typ": "JWT"})
+    payload = segment({"sub": "user-9", "aud": "authenticated", "exp": int(time.time()) + 3600})
+    der = private_key.sign(f"{header}.{payload}".encode(), ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der)
+    sig = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    token = f"{header}.{payload}.{base64.urlsafe_b64encode(sig).rstrip(b'=').decode()}"
+
+    claims = verify_supabase_jwt(token, "", jwks_keys=[jwk])
+    assert claims is not None
+    assert claims["sub"] == "user-9"
+
+    tampered = token[:-3] + ("AAA" if not token.endswith("AAA") else "BBB")
+    assert verify_supabase_jwt(tampered, "", jwks_keys=[jwk]) is None
+
+
 def test_jwt_access_scoped_to_owner(client):
     own = {"Authorization": f"Bearer {make_jwt('alice')}"}
     assert client.get("/users/alice/wardrobe", headers=own).status_code == 200

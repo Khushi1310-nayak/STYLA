@@ -113,6 +113,7 @@ def create_app(
     uploads_dir: str | Path | None = None,
     media_store: MediaStore | None = None,
     jwt_secret: str | None = None,
+    jwks_url: str | None = None,
     rate_limit_per_minute: int | None = None,
 ) -> FastAPI:
     """Build the app. Dependencies are injectable for tests."""
@@ -136,6 +137,10 @@ def create_app(
     app.state.storage = storage or build_storage()
     app.state.llm = llm
     app.state.jwt_secret = jwt_secret if jwt_secret is not None else get_env("SUPABASE_JWT_SECRET")
+    supabase_url = get_env("SUPABASE_URL")
+    app.state.jwks_url = jwks_url if jwks_url is not None else (
+        f"{supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json" if supabase_url else None
+    )
 
     uploads_path = Path(uploads_dir or get_env("UPLOADS_DIR", "uploads"))
     uploads_path.mkdir(parents=True, exist_ok=True)
@@ -170,7 +175,11 @@ def create_app(
             return None
         authorization = request.headers.get("Authorization", "")
         if authorization.lower().startswith("bearer "):
-            claims = verify_supabase_jwt(authorization[7:].strip(), request.app.state.jwt_secret or "")
+            claims = verify_supabase_jwt(
+                authorization[7:].strip(),
+                request.app.state.jwt_secret or "",
+                jwks_url=request.app.state.jwks_url,
+            )
             if claims:
                 return Caller("user", str(claims["sub"]))
         return None

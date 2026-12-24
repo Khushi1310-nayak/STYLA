@@ -96,9 +96,10 @@ export default function DocsOverviewPage() {
             profile, history and feedback. Key management stays master-only.
           </li>
           <li>
-            <strong>Supabase user tokens</strong> - if <code>SUPABASE_JWT_SECRET</code> is
-            configured, a signed-in user&apos;s access token works too: send it as{" "}
-            <code>Authorization: Bearer ...</code> and it only ever sees its own data.
+            <strong>Supabase user tokens</strong> - a signed-in user&apos;s access token
+            works too: send it as <code>Authorization: Bearer ...</code> and it only ever
+            sees its own data. New projects verify automatically via JWKS; legacy HS256
+            projects set <code>SUPABASE_JWT_SECRET</code>.
           </li>
         </ul>
         <CodeBlock code={`X-API-Key: sty_your_key`} />
