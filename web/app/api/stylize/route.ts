@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { BackendError, backend } from "@/lib/api";
+import { BackendError, backend, userAuthHeaders } from "@/lib/api";
 import type { StylizeResponse } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -12,6 +12,7 @@ export async function POST(request: Request) {
   try {
     const result = await backend<StylizeResponse>("/stylize", {
       method: "POST",
+      headers: userAuthHeaders(request),
       body: JSON.stringify({
         user_id: body.user_id,
         event_type: body.event_type ?? "casual",

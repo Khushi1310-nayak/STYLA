@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { BackendError, backend } from "@/lib/api";
+import { BackendError, backend, userAuthHeaders } from "@/lib/api";
 import type { WardrobeItem } from "@/lib/types";
 
 function errorResponse(error: unknown) {
@@ -16,6 +16,7 @@ export async function GET(request: Request) {
   try {
     const items = await backend<WardrobeItem[]>(
       `/users/${encodeURIComponent(userId)}/wardrobe`,
+      { headers: userAuthHeaders(request) },
     );
     return NextResponse.json(items);
   } catch (error) {
@@ -31,7 +32,11 @@ export async function POST(request: Request) {
   try {
     const item = await backend<WardrobeItem>(
       `/users/${encodeURIComponent(body.user_id)}/wardrobe`,
-      { method: "POST", body: JSON.stringify(body.item) },
+      {
+        method: "POST",
+        body: JSON.stringify(body.item),
+        headers: userAuthHeaders(request),
+      },
     );
     return NextResponse.json(item, { status: 201 });
   } catch (error) {
@@ -52,7 +57,7 @@ export async function DELETE(request: Request) {
   try {
     await backend<void>(
       `/users/${encodeURIComponent(userId)}/wardrobe/${encodeURIComponent(itemId)}`,
-      { method: "DELETE" },
+      { method: "DELETE", headers: userAuthHeaders(request) },
     );
     return new NextResponse(null, { status: 204 });
   } catch (error) {

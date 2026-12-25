@@ -317,7 +317,7 @@ python scripts/check_vision.py photo.jpg --provider gemini
 - [ ] Public deployment (Vercel + Render/Cloud Run)
 - [ ] Virtual try-on / outfit image generation
 - [x] Per-user authorization on the API (keys bound to a user, Supabase JWT verification)
-- [ ] Per-user authentication UI on top of the API key
+- [x] Per-user authentication UI in the studio (Supabase email/password login; demo mode when signed out)
 
 ---
 

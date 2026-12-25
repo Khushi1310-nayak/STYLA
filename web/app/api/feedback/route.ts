@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { BackendError, backend } from "@/lib/api";
+import { BackendError, backend, userAuthHeaders } from "@/lib/api";
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
@@ -20,6 +20,7 @@ export async function POST(request: Request) {
   try {
     const result = await backend<{ feedback_id: number }>("/feedback", {
       method: "POST",
+      headers: userAuthHeaders(request),
       body: JSON.stringify({
         user_id: body.user_id,
         outfit_id: body.outfit_id,

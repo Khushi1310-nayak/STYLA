@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { BackendError, backend } from "@/lib/api";
+import { BackendError, backend, userAuthHeaders } from "@/lib/api";
 import type { WardrobeScanDraft } from "@/lib/types";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   try {
     const draft = await backend<WardrobeScanDraft>(
       `/users/${encodeURIComponent(userId)}/wardrobe/scan`,
-      { method: "POST", body: upstream },
+      { method: "POST", body: upstream, headers: userAuthHeaders(request) },
     );
     return NextResponse.json(draft);
   } catch (error) {

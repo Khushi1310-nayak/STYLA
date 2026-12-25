@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { BackendError, backend } from "@/lib/api";
+import { BackendError, backend, userAuthHeaders } from "@/lib/api";
 import type { HistoryEntry } from "@/lib/types";
 
 export async function GET(request: Request) {
@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   try {
     const history = await backend<HistoryEntry[]>(
       `/users/${encodeURIComponent(userId)}/history?limit=${limit}`,
+      { headers: userAuthHeaders(request) },
     );
     return NextResponse.json(history);
   } catch (error) {

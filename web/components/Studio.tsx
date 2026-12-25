@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 
+import { AuthPanel } from "@/components/AuthPanel";
 import { HistoryPanel } from "@/components/HistoryPanel";
 import { OutfitCard } from "@/components/OutfitCard";
 import { StyleProfilePanel } from "@/components/StyleProfilePanel";
@@ -16,7 +17,7 @@ import type {
   WardrobeScanDraft,
 } from "@/lib/types";
 
-const USER_ID = "studio";
+const DEMO_USER_ID = "studio";
 
 const OCCASIONS = [
   { id: "casual", label: "Everyday" },
@@ -58,39 +59,62 @@ export function Studio() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [ratedRating, setRatedRating] = useState<1 | -1 | null>(null);
+  const [userId, setUserId] = useState(DEMO_USER_ID);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+
+  // When signed in, requests carry the user's Supabase token (verified by the
+  // API via JWKS) instead of the shared demo credentials.
+  const authFetch = useCallback(
+    (input: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+      return fetch(input, { ...init, headers });
+    },
+    [accessToken],
+  );
+
+  const handleAuthChange = useCallback(
+    (token: string | null, id: string | null) => {
+      setAccessToken(token);
+      setUserId(id ?? DEMO_USER_ID);
+      setResult(null);
+      setRatedRating(null);
+    },
+    [],
+  );
 
   const loadWardrobe = useCallback(async () => {
     setWardrobeLoading(true);
     try {
-      const response = await fetch(`/api/wardrobe?user_id=${USER_ID}`);
+      const response = await authFetch(`/api/wardrobe?user_id=${userId}`);
       if (response.ok) setWardrobe((await response.json()) as WardrobeItem[]);
     } catch {
       // The wardrobe panel shows its empty state; stylize surfaces the real error.
     } finally {
       setWardrobeLoading(false);
     }
-  }, []);
+  }, [userId, authFetch]);
 
   const loadProfile = useCallback(async () => {
     try {
-      const response = await fetch(`/api/profile?user_id=${USER_ID}`);
+      const response = await authFetch(`/api/profile?user_id=${userId}`);
       if (response.ok) setProfile((await response.json()) as UserProfile);
     } catch {
       // Profile is optional context; styling still works without it.
     }
-  }, []);
+  }, [userId, authFetch]);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
     try {
-      const response = await fetch(`/api/history?user_id=${USER_ID}&limit=10`);
+      const response = await authFetch(`/api/history?user_id=${userId}&limit=10`);
       if (response.ok) setHistory((await response.json()) as HistoryEntry[]);
     } catch {
       // History is supplementary; the studio still works.
     } finally {
       setHistoryLoading(false);
     }
-  }, []);
+  }, [userId, authFetch]);
 
   useEffect(() => {
     void loadWardrobe();
@@ -104,52 +128,52 @@ export function Studio() {
       disliked_items: string[];
       body_shape: string | null;
     }) => {
-      const response = await fetch("/api/profile", {
+      const response = await authFetch("/api/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: USER_ID, ...update }),
+        body: JSON.stringify({ user_id: userId, ...update }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not save your profile.");
       setProfile(data as UserProfile);
     },
-    [],
+    [userId, authFetch],
   );
 
   const scanWardrobeFile = useCallback(async (file: File): Promise<WardrobeScanDraft> => {
     const form = new FormData();
-    form.append("user_id", USER_ID);
+    form.append("user_id", userId);
     form.append("file", file);
-    const response = await fetch("/api/wardrobe/scan", { method: "POST", body: form });
+    const response = await authFetch("/api/wardrobe/scan", { method: "POST", body: form });
     const data = await response.json();
     if (!response.ok) {
       throw new Error(data.error ?? "The atelier could not read that photo.");
     }
     return data as WardrobeScanDraft;
-  }, []);
+  }, [userId, authFetch]);
 
   const saveScannedItem = useCallback(
     async (item: Omit<WardrobeItem, "id">) => {
-      const response = await fetch("/api/wardrobe", {
+      const response = await authFetch("/api/wardrobe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: USER_ID, item }),
+        body: JSON.stringify({ user_id: userId, item }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not save that piece.");
       await loadWardrobe();
     },
-    [loadWardrobe],
+    [loadWardrobe, userId, authFetch],
   );
 
   const rateOutfit = useCallback(
     async (rating: 1 | -1) => {
       if (!result || ratedRating) return;
-      const response = await fetch("/api/feedback", {
+      const response = await authFetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: USER_ID,
+          user_id: userId,
           outfit_id: result.outfit_id,
           rating,
           comment: "",
@@ -162,31 +186,31 @@ export function Studio() {
       setRatedRating(rating);
       void loadHistory();
     },
-    [result, ratedRating, loadHistory],
+    [result, ratedRating, loadHistory, userId, authFetch],
   );
 
   const seedWardrobe = useCallback(async () => {
     setSeeding(true);
     try {
       for (const item of SEED_ITEMS) {
-        await fetch("/api/wardrobe", {
+        await authFetch("/api/wardrobe", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: USER_ID, item }),
+          body: JSON.stringify({ user_id: userId, item }),
         });
       }
       await loadWardrobe();
     } finally {
       setSeeding(false);
     }
-  }, [loadWardrobe]);
+  }, [loadWardrobe, userId, authFetch]);
 
   const removeItem = useCallback(
     async (id: string) => {
-      await fetch(`/api/wardrobe?user_id=${USER_ID}&item_id=${id}`, { method: "DELETE" });
+      await authFetch(`/api/wardrobe?user_id=${userId}&item_id=${id}`, { method: "DELETE" });
       await loadWardrobe();
     },
-    [loadWardrobe],
+    [loadWardrobe, userId, authFetch],
   );
 
   const style = useCallback(async () => {
@@ -196,11 +220,11 @@ export function Studio() {
     setRatedRating(null);
     try {
       const [response] = await Promise.all([
-        fetch("/api/stylize", {
+        authFetch("/api/stylize", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            user_id: USER_ID,
+            user_id: userId,
             event_type: occasion,
             temp_c: temperature,
             location: city.trim() || undefined,
@@ -218,7 +242,7 @@ export function Studio() {
     } finally {
       setLoading(false);
     }
-  }, [occasion, temperature, city, loadHistory]);
+  }, [occasion, temperature, city, loadHistory, userId, authFetch]);
 
   return (
     <div className="studio">
@@ -232,6 +256,8 @@ export function Studio() {
 
       <div className="studio__grid">
         <aside className="studio__panel">
+          <AuthPanel onAuthChange={handleAuthChange} />
+
           <div className="field">
             <div className="field__label">
               <span className="label">Occasion</span>

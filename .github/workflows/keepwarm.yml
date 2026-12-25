@@ -1,0 +1,16 @@
+name: Keep STYLA API warm
+
+# Render's free tier sleeps after ~15 idle minutes. Pinging /health every
+# 10 minutes keeps the instance awake so first hits don't 502.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: curl -fsS --retry 3 --retry-delay 5 https://styla.onrender.com/health

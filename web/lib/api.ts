@@ -1,6 +1,12 @@
 const API_URL = process.env.STYLA_API_URL ?? "http://127.0.0.1:8000";
 const API_KEY = process.env.STYLA_API_KEY ?? "";
 
+/** Forward the caller's Supabase user token (if any) to the backend. */
+export function userAuthHeaders(request: Request): Record<string, string> | undefined {
+  const authorization = request.headers.get("authorization");
+  return authorization ? { Authorization: authorization } : undefined;
+}
+
 export class BackendError extends Error {
   constructor(
     message: string,
@@ -19,7 +25,11 @@ export async function backend<T>(path: string, init?: RequestInit): Promise<T> {
   if (!isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  headers.set("X-API-Key", API_KEY);
+  // A signed-in user's token replaces the master key entirely, so the API
+  // scopes the request to that user instead of acting as admin.
+  if (!headers.has("Authorization")) {
+    headers.set("X-API-Key", API_KEY);
+  }
 
   // Render's free tier sleeps when idle; the first request after a nap can
   // 502 while it wakes (~50s). GETs are idempotent, so retry once on

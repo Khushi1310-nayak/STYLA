@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { BackendError, backend } from "@/lib/api";
+import { BackendError, backend, userAuthHeaders } from "@/lib/api";
 import type { UserProfile } from "@/lib/types";
 
 function errorResponse(error: unknown) {
@@ -16,6 +16,7 @@ export async function GET(request: Request) {
   try {
     const profile = await backend<UserProfile>(
       `/users/${encodeURIComponent(userId)}/profile`,
+      { headers: userAuthHeaders(request) },
     );
     return NextResponse.json(profile);
   } catch (error) {
@@ -31,6 +32,7 @@ export async function PUT(request: Request) {
       `/users/${encodeURIComponent(userId)}/profile`,
       {
         method: "PUT",
+        headers: userAuthHeaders(request),
         body: JSON.stringify({
           preferred_colors: body?.preferred_colors ?? null,
           disliked_items: body?.disliked_items ?? null,
