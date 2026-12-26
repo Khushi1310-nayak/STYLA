@@ -11,16 +11,19 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - name: Ping health endpoint (ride out Render cold starts)
         run: |
-          for attempt in $(seq 1 12); do
+          # Render free cold starts vary from ~20s to several minutes of
+          # fast 502s, so keep retrying for up to ~8 minutes.
+          for attempt in $(seq 1 30); do
             if curl -fsS --max-time 20 https://styla.onrender.com/health; then
               echo "attempt $attempt: awake"
               exit 0
             fi
-            echo "attempt $attempt: still waking (502 expected), waiting 10s"
-            sleep 10
+            echo "attempt $attempt: still waking (502 expected), waiting 15s"
+            sleep 15
           done
-          echo "API did not wake within ~2 minutes"
+          echo "API did not wake within ~8 minutes"
           exit 1

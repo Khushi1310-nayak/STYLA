@@ -32,10 +32,11 @@ export async function backend<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   // Render's free tier sleeps when idle; the first request after a nap can
-  // 502 while it wakes (~50s). GETs are idempotent, so retry once on
-  // connection failures and gateway errors instead of surfacing a 502.
+  // 502 while it wakes (20s to several minutes). GETs are idempotent, so
+  // retry them with growing pauses instead of surfacing the 502. Writes run
+  // exactly once.
   const method = (init?.method ?? "GET").toUpperCase();
-  const attempts = method === "GET" ? 2 : 1;
+  const attempts = method === "GET" ? 4 : 1;
   for (let attempt = 1; ; attempt += 1) {
     try {
       response = await fetch(`${API_URL}${path}`, {
@@ -45,7 +46,7 @@ export async function backend<T>(path: string, init?: RequestInit): Promise<T> {
       });
     } catch {
       if (attempt < attempts) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
         continue;
       }
       throw new BackendError(
@@ -54,7 +55,7 @@ export async function backend<T>(path: string, init?: RequestInit): Promise<T> {
       );
     }
     if ([502, 503, 504].includes(response.status) && attempt < attempts) {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
       continue;
     }
     break;
