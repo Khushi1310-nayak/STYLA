@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: "Fraunces";
+    src: url("../web/node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2") format("woff2");
+    font-weight: 100 900;
+  }
+  @font-face {
+    font-family: "Fraunces";
+    src: url("../web/node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-italic.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: italic;
+  }
+  @font-face {
+    font-family: "Manrope";
+    src: url("../web/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
+    font-weight: 200 800;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1200px;
+    height: 630px;
+    overflow: hidden;
+    background: #f4eee2;
+    color: #131110;
+    font-family: "Manrope", sans-serif;
+    position: relative;
+  }
+  .grain {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  }
+  .left {
+    position: absolute;
+    left: 64px;
+    top: 52px;
+    width: 690px;
+    height: 526px;
+    display: flex;
+    flex-direction: column;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: rgba(19,17,16,0.62);
+  }
+  .wordmark {
+    margin-top: 62px;
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 168px;
+    font-weight: 500;
+    line-height: 0.85;
+    letter-spacing: -0.055em;
+  }
+  .wordmark .dot { color: #b3863f; }
+  .ghost {
+    position: absolute;
+    left: -46px;
+    top: 210px;
+    font-family: "Fraunces", Georgia, serif;
+    font-style: italic;
+    font-size: 150px;
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(19,17,16,0.13);
+    transform: rotate(-7deg);
+    z-index: 0;
+    pointer-events: none;
+  }
+  .tagline {
+    margin-top: 34px;
+    font-family: "Fraunces", Georgia, serif;
+    font-style: italic;
+    font-size: 34px;
+    letter-spacing: -0.015em;
+    color: #221f1a;
+  }
+  .rule {
+    margin-top: auto;
+    height: 1px;
+    background: rgba(19,17,16,0.22);
+  }
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-top: 18px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(19,17,16,0.6);
+  }
+  .meta .gold { color: #b3863f; }
+
+  /* right dark panel */
+  .right {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 424px;
+    height: 630px;
+    background:
+      radial-gradient(520px 340px at 88% -8%, rgba(179,134,63,0.2), transparent 65%),
+      #131110;
+    color: #f4eee2;
+    padding: 52px 44px;
+    display: flex;
+    flex-direction: column;
+  }
+  .badge {
+    position: relative;
+    width: 116px;
+    height: 116px;
+    margin: 0 0 34px 6px;
+  }
+  .badge svg { width: 100%; height: 100%; }
+  .badge text {
+    font-family: "Manrope", sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    fill: #f4eee2;
+  }
+  .badge .star {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #d8b36a;
+    font-size: 18px;
+  }
+  .card {
+    margin-top: auto;
+    padding: 24px 24px 22px;
+    border: 1px solid rgba(216,179,106,0.65);
+    background: rgba(244,238,226,0.04);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.28);
+  }
+  .card__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .card__index {
+    font-family: "Fraunces", Georgia, serif;
+    font-style: italic;
+    font-size: 28px;
+    color: #d8b36a;
+  }
+  .card__badge {
+    padding: 5px 9px;
+    background: #b3863f;
+    color: #131110;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .card__label {
+    margin-left: auto;
+    font-size: 9.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(244,238,226,0.55);
+  }
+  .piece {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 19px;
+    line-height: 1.9;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(244,238,226,0.35); flex: none; }
+  .meter { position: relative; height: 2px; margin-top: 20px; background: rgba(244,238,226,0.2); }
+  .meter span { position: absolute; left: 0; top: 0; height: 100%; width: 88%; background: #d8b36a; }
+  .meter em {
+    position: absolute;
+    right: 0;
+    top: 9px;
+    font-style: normal;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #d8b36a;
+  }
+  .card__note {
+    margin-top: 22px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: rgba(244,238,226,0.5);
+  }
+</style>
+</head>
+<body>
+  <div class="ghost">atelier</div>
+
+  <div class="left">
+    <p class="eyebrow">Multi-agent atelier · Est. 2026</p>
+    <h1 class="wordmark">STYLA<span class="dot">.</span></h1>
+    <p class="tagline">A mirror with memory.</p>
+    <div class="rule"></div>
+    <div class="meta">
+      <span>Seven agents · One wardrobe</span>
+      <span class="gold">Weather aware · Color minded</span>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="badge">
+      <svg viewBox="0 0 120 120">
+        <defs>
+          <path id="c" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0" />
+        </defs>
+        <text><textPath href="#c">STYLA · FASHION INTELLIGENCE · WARDROBE MEMORY ·</textPath></text>
+      </svg>
+      <span class="star">✦</span>
+    </div>
+
+    <div class="card">
+      <div class="card__head">
+        <span class="card__index">01</span>
+        <span class="card__badge">Editor&apos;s pick</span>
+        <span class="card__label">Date night</span>
+      </div>
+      <div class="piece"><span class="dot" style="background:#f5f2ea"></span>White Oxford Shirt</div>
+      <div class="piece"><span class="dot" style="background:#d9c7a8"></span>Beige Trousers</div>
+      <div class="piece"><span class="dot" style="background:#1b1a18"></span>Black Loafers</div>
+      <div class="piece"><span class="dot" style="background:#c6a15b"></span>Gold Watch</div>
+      <div class="meter"><span></span><em>Confidence 88%</em></div>
+      <p class="card__note">Evaluated · Explained · Remembered</p>
+    </div>
+  </div>
+
+  <div class="grain"></div>
+</body>
+</html>
